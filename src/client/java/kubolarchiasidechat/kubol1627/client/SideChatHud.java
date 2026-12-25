@@ -82,6 +82,32 @@ public class SideChatHud {
                 return !hide;
             }
         }
+
+        // Auto-filtry KubolArchii (łapią [Sklep], [Skrzynki], [Kasyno] itd. nawet jeśli nie ma ich w JSON)
+        if (ConfigManager.isKubolAutoFilters()) {
+            String low = raw.toLowerCase();
+            if (low.contains("[sklep]") || low.contains("[itemshop]") || low.contains("[skup]") || low.contains("[rynek]")) {
+                addCard(message, 0xFF00F5D4, 7000L);
+                return true;
+            }
+            if (low.contains("[skrzynki]") || low.contains("[skrzynka]") || low.contains("[klucze]") || low.contains("[dzienna]")) {
+                addCard(message, 0xFFFFD166, 8000L);
+                return true;
+            }
+            if (low.contains("[kasyno]") || low.contains("[coinflip]") || low.contains("[bank]") || low.contains("[przelew]")) {
+                addCard(message, 0xFF06D6A0, 7000L);
+                return true;
+            }
+            if (low.contains("[event]") || low.contains("[rangi]") || low.contains("[pety]") || low.contains("[quest]")) {
+                addCard(message, 0xFFC77DFF, 8000L);
+                return true;
+            }
+            if (low.contains("[antylogout]") || low.contains("[bounty]") || low.contains("[duel]") || low.contains("[awaria]")) {
+                addCard(message, 0xFFFF4D6D, 8000L);
+                return true;
+            }
+        }
+
         return true;
     }
 
@@ -134,6 +160,11 @@ public class SideChatHud {
         int maxWidth = hud.has("maxWidth") ? hud.get("maxWidth").getAsInt() : 240;
         int gap = hud.has("gap") ? hud.get("gap").getAsInt() : 5;
 
+        int alphaBg = Math.max(80, Math.min(245, (int) (ConfigManager.getOpacityPercent() * 2.55f)));
+        int bgColor = (alphaBg << 24) | 0x0B0F1E;
+        boolean rgbMode = "RGB".equalsIgnoreCase(ConfigManager.getTheme());
+        int rgbAccent = 0xFF000000 | ConfigManager.getThemeAccentRgb();
+
         long now = System.currentTimeMillis();
         Iterator<Card> it = cards.iterator();
 
@@ -146,8 +177,8 @@ public class SideChatHud {
             }
 
             float slide = 1.0f;
-            if (age < 280) {
-                float t = age / 280.0f;
+            if (age < 260) {
+                float t = age / 260.0f;
                 slide = 1.0f - (float) Math.pow(1.0f - t, 3);
             } else if (c.durationMs - age < 200) {
                 slide = (c.durationMs - age) / 200.0f;
@@ -159,12 +190,14 @@ public class SideChatHud {
             int shift = (int) ((1.0f - slide) * (maxWidth + 20));
             int drawX = "LEFT".equalsIgnoreCase(pos) ? baseX - shift : baseX + shift;
 
-            ctx.fill(drawX, y, drawX + maxWidth, y + cardH, 0xD90B0F1E);
-            ctx.fill(drawX, y, drawX + 3, y + cardH, c.accentColor);
+            int accent = rgbMode ? rgbAccent : c.accentColor;
+
+            ctx.fill(drawX, y, drawX + maxWidth, y + cardH, bgColor);
+            ctx.fill(drawX, y, drawX + 3, y + cardH, accent);
 
             float progress = 1.0f - ((float) age / c.durationMs);
             int barW = (int) (maxWidth * Math.max(0f, progress));
-            ctx.fill(drawX, y + cardH - 2, drawX + barW, y + cardH, c.accentColor);
+            ctx.fill(drawX, y + cardH - 2, drawX + barW, y + cardH, accent);
 
             int textY = y + 4;
             for (FormattedCharSequence line : lines) {
