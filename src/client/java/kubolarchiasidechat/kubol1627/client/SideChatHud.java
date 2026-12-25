@@ -6,7 +6,9 @@ import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
@@ -32,6 +34,8 @@ public class SideChatHud {
     private static final List<Card> cards = new ArrayList<>();
 
     public static boolean handleMessage(Component message) {
+        if (!ConfigManager.isEnabled()) return true;
+
         String raw = message.getString().replaceAll("§[0-9a-fk-orA-FK-OR]", "").trim();
         if (raw.isEmpty()) return true;
 
@@ -98,21 +102,31 @@ public class SideChatHud {
         }
     }
 
-    private static void addCard(Component text, int color, long durationMs) {
+    public static void addCard(Component text, int color, long durationMs) {
         cards.add(0, new Card(text, color, durationMs));
         if (cards.size() > 7) {
             cards.remove(cards.size() - 1);
         }
+        if (ConfigManager.isSoundsEnabled()) {
+            Minecraft client = Minecraft.getInstance();
+            client.getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25F, 0.35F)
+            );
+        }
+    }
+
+    public static void clearCards() {
+        cards.clear();
     }
 
     public static void render(GuiGraphics ctx) {
+        if (!ConfigManager.isEnabled()) return;
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || cards.isEmpty()) return;
 
         Font font = client.font;
         int screenW = client.getWindow().getGuiScaledWidth();
-        JsonObject profile = ConfigManager.getActiveProfile();
-        JsonObject hud = profile.has("hud") ? profile.getAsJsonObject("hud") : new JsonObject();
+        JsonObject hud = ConfigManager.getHudConfig();
 
         String pos = hud.has("position") ? hud.get("position").getAsString() : "RIGHT";
         int offsetX = hud.has("offsetX") ? hud.get("offsetX").getAsInt() : 10;
