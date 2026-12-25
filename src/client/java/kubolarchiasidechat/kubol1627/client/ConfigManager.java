@@ -1,5 +1,7 @@
 package kubolarchiasidechat.kubol1627.client;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
@@ -12,16 +14,68 @@ import java.nio.file.Path;
 public class ConfigManager {
     private static final Path CONFIG_PATH = FabricLoader.getInstance()
             .getConfigDir().resolve("kubolarchiasidechat.json");
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static JsonObject root = new JsonObject();
+
+    private static final String DEFAULT_CONFIG = """
+            {
+              "global": {
+                "enabled": true,
+                "soundsEnabled": true,
+                "activeProfile": "kubolarchia"
+              },
+              "profiles": {
+                "kubolarchia": {
+                  "hud": {
+                    "position": "RIGHT",
+                    "offsetX": 10,
+                    "offsetY": 36,
+                    "maxWidth": 240,
+                    "gap": 5
+                  }
+                }
+              },
+              "filters": {
+                "kubolarchia": [
+                  {
+                    "type": "contains",
+                    "pattern": "AutoSell",
+                    "colorHex": "#00F5D4",
+                    "durationSec": 6,
+                    "priority": 10,
+                    "hideFromMainChat": true
+                  },
+                  {
+                    "type": "contains",
+                    "pattern": "wylosował",
+                    "colorHex": "#FFD166",
+                    "durationSec": 9,
+                    "priority": 20,
+                    "hideFromMainChat": false
+                  },
+                  {
+                    "type": "contains",
+                    "pattern": "w walce",
+                    "colorHex": "#FF4D6D",
+                    "durationSec": 8,
+                    "priority": 30,
+                    "hideFromMainChat": false
+                  }
+                ]
+              }
+            }
+            """;
 
     public static void load() {
         try {
             if (!Files.exists(CONFIG_PATH)) {
+                Files.createDirectories(CONFIG_PATH.getParent());
                 try (InputStream in = ConfigManager.class.getResourceAsStream(
                         "/assets/kubolarchiasidechat/kubolarchiasidechat.json")) {
                     if (in != null) {
-                        Files.createDirectories(CONFIG_PATH.getParent());
                         Files.copy(in, CONFIG_PATH);
+                    } else {
+                        Files.writeString(CONFIG_PATH, DEFAULT_CONFIG, StandardCharsets.UTF_8);
                     }
                 }
             }
@@ -34,19 +88,68 @@ public class ConfigManager {
         }
     }
 
+    public static void save() {
+        try {
+            Files.createDirectories(CONFIG_PATH.getParent());
+            Files.writeString(CONFIG_PATH, GSON.toJson(root), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
     public static JsonObject getRoot() {
         return root;
     }
 
+    public static JsonObject getGlobal() {
+        if (!root.has("global") || !root.get("global").isJsonObject()) {
+            root.add("global", new JsonObject());
+        }
+        return root.getAsJsonObject("global");
+    }
+
+    public static boolean isEnabled() {
+        JsonObject g = getGlobal();
+        return !g.has("enabled") || g.get("enabled").getAsBoolean();
+    }
+
+    public static void setEnabled(boolean val) {
+        getGlobal().addProperty("enabled", val);
+        save();
+    }
+
+    public static boolean isSoundsEnabled() {
+        JsonObject g = getGlobal();
+        return !g.has("soundsEnabled") || g.get("soundsEnabled").getAsBoolean();
+    }
+
+    public static void setSoundsEnabled(boolean val) {
+        getGlobal().addProperty("soundsEnabled", val);
+        save();
+    }
+
     public static JsonObject getActiveProfile() {
         String active = "kubolarchia";
-        if (root.has("global") && root.getAsJsonObject("global").has("activeProfile")) {
-            active = root.getAsJsonObject("global").get("activeProfile").getAsString();
+        JsonObject g = getGlobal();
+        if (g.has("activeProfile")) {
+            active = g.get("activeProfile").getAsString();
         }
-        if (root.has("profiles") && root.getAsJsonObject("profiles").has(active)) {
-            return root.getAsJsonObject("profiles").getAsJsonObject(active);
+        if (!root.has("profiles") || !root.get("profiles").isJsonObject()) {
+            root.add("profiles", new JsonObject());
         }
-        return new JsonObject();
+        JsonObject profiles = root.getAsJsonObject("profiles");
+        if (!profiles.has(active) || !profiles.get(active).isJsonObject()) {
+            profiles.add(active, new JsonObject());
+        }
+        return profiles.getAsJsonObject(active);
+    }
+
+    public static JsonObject getHudConfig() {
+        JsonObject profile = getActiveProfile();
+        if (!profile.has("hud") || !profile.get("hud").isJsonObject()) {
+            profile.add("hud", new JsonObject());
+        }
+        return profile.getAsJsonObject("hud");
     }
 
     public static int parseHexColor(String hex, int fallback) {
