@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 
+import java.awt.Color;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,7 +23,12 @@ public class ConfigManager {
               "global": {
                 "enabled": true,
                 "soundsEnabled": true,
-                "activeProfile": "kubolarchia"
+                "kubolAutoFilters": true,
+                "theme": "CYAN",
+                "opacity": 85,
+                "activeProfile": "kubolarchia",
+                "ytApiKey": "",
+                "ytVideoId": ""
               },
               "profiles": {
                 "kubolarchia": {
@@ -37,30 +43,11 @@ public class ConfigManager {
               },
               "filters": {
                 "kubolarchia": [
-                  {
-                    "type": "contains",
-                    "pattern": "AutoSell",
-                    "colorHex": "#00F5D4",
-                    "durationSec": 6,
-                    "priority": 10,
-                    "hideFromMainChat": true
-                  },
-                  {
-                    "type": "contains",
-                    "pattern": "wylosował",
-                    "colorHex": "#FFD166",
-                    "durationSec": 9,
-                    "priority": 20,
-                    "hideFromMainChat": false
-                  },
-                  {
-                    "type": "contains",
-                    "pattern": "w walce",
-                    "colorHex": "#FF4D6D",
-                    "durationSec": 8,
-                    "priority": 30,
-                    "hideFromMainChat": false
-                  }
+                  { "type": "contains", "pattern": "[AutoSell]", "colorHex": "#00F5D4", "durationSec": 6, "priority": 10, "hideFromMainChat": true },
+                  { "type": "contains", "pattern": "[Sklep]", "colorHex": "#00F5D4", "durationSec": 7, "priority": 15, "hideFromMainChat": false },
+                  { "type": "contains", "pattern": "[Skrzynki]", "colorHex": "#FFD166", "durationSec": 8, "priority": 20, "hideFromMainChat": false },
+                  { "type": "contains", "pattern": "[Kasyno]", "colorHex": "#FF9F1C", "durationSec": 8, "priority": 20, "hideFromMainChat": false },
+                  { "type": "contains", "pattern": "w walce", "colorHex": "#FF4D6D", "durationSec": 8, "priority": 30, "hideFromMainChat": false }
                 ]
               }
             }
@@ -125,6 +112,76 @@ public class ConfigManager {
 
     public static void setSoundsEnabled(boolean val) {
         getGlobal().addProperty("soundsEnabled", val);
+        save();
+    }
+
+    public static boolean isKubolAutoFilters() {
+        JsonObject g = getGlobal();
+        return !g.has("kubolAutoFilters") || g.get("kubolAutoFilters").getAsBoolean();
+    }
+
+    public static void setKubolAutoFilters(boolean val) {
+        getGlobal().addProperty("kubolAutoFilters", val);
+        save();
+    }
+
+    public static String getTheme() {
+        JsonObject g = getGlobal();
+        return g.has("theme") ? g.get("theme").getAsString() : "CYAN";
+    }
+
+    public static void cycleTheme() {
+        String[] themes = {"CYAN", "PURPLE", "CRIMSON", "MATRIX", "RGB"};
+        String cur = getTheme();
+        int idx = 0;
+        for (int i = 0; i < themes.length; i++) {
+            if (themes[i].equalsIgnoreCase(cur)) {
+                idx = (i + 1) % themes.length;
+                break;
+            }
+        }
+        getGlobal().addProperty("theme", themes[idx]);
+        save();
+    }
+
+    public static int getThemeAccentRgb() {
+        String t = getTheme();
+        if ("RGB".equalsIgnoreCase(t)) {
+            float hue = (System.currentTimeMillis() % 4000L) / 4000.0f;
+            return Color.HSBtoRGB(hue, 0.85f, 1.0f) & 0x00FFFFFF;
+        }
+        if ("PURPLE".equalsIgnoreCase(t)) return 0xC77DFF;
+        if ("CRIMSON".equalsIgnoreCase(t)) return 0xFF4D6D;
+        if ("MATRIX".equalsIgnoreCase(t)) return 0x06D6A0;
+        return 0x00F5D4;
+    }
+
+    public static int getOpacityPercent() {
+        JsonObject g = getGlobal();
+        return g.has("opacity") ? g.get("opacity").getAsInt() : 85;
+    }
+
+    public static void cycleOpacity() {
+        int cur = getOpacityPercent();
+        int next = cur >= 95 ? 55 : cur + 10;
+        getGlobal().addProperty("opacity", next);
+        save();
+    }
+
+    public static String getYtApiKey() {
+        JsonObject g = getGlobal();
+        return g.has("ytApiKey") ? g.get("ytApiKey").getAsString() : "";
+    }
+
+    public static String getYtVideoId() {
+        JsonObject g = getGlobal();
+        return g.has("ytVideoId") ? g.get("ytVideoId").getAsString() : "";
+    }
+
+    public static void setYtCredentials(String apiKey, String videoId) {
+        JsonObject g = getGlobal();
+        g.addProperty("ytApiKey", apiKey);
+        g.addProperty("ytVideoId", videoId);
         save();
     }
 
