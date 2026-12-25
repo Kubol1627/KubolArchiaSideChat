@@ -3,11 +3,11 @@ package kubolarchiasidechat.kubol1627.client;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -16,12 +16,12 @@ import java.util.regex.Pattern;
 
 public class SideChatHud {
     private static class Card {
-        final Text text;
+        final Component text;
         final int accentColor;
         final long createdAt;
         final long durationMs;
 
-        Card(Text text, int accentColor, long durationMs) {
+        Card(Component text, int accentColor, long durationMs) {
             this.text = text;
             this.accentColor = accentColor;
             this.createdAt = System.currentTimeMillis();
@@ -31,7 +31,7 @@ public class SideChatHud {
 
     private static final List<Card> cards = new ArrayList<>();
 
-    public static boolean handleMessage(Text message) {
+    public static boolean handleMessage(Component message) {
         String raw = message.getString().replaceAll("§[0-9a-fk-orA-FK-OR]", "").trim();
         if (raw.isEmpty()) return true;
 
@@ -98,19 +98,19 @@ public class SideChatHud {
         }
     }
 
-    private static void addCard(Text text, int color, long durationMs) {
+    private static void addCard(Component text, int color, long durationMs) {
         cards.add(0, new Card(text, color, durationMs));
         if (cards.size() > 7) {
             cards.remove(cards.size() - 1);
         }
     }
 
-    public static void render(DrawContext ctx) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public static void render(GuiGraphics ctx) {
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null || cards.isEmpty()) return;
 
-        TextRenderer tr = client.textRenderer;
-        int screenW = client.getWindow().getScaledWidth();
+        Font font = client.font;
+        int screenW = client.getWindow().getGuiScaledWidth();
         JsonObject profile = ConfigManager.getActiveProfile();
         JsonObject hud = profile.has("hud") ? profile.getAsJsonObject("hud") : new JsonObject();
 
@@ -139,7 +139,7 @@ public class SideChatHud {
                 slide = (c.durationMs - age) / 200.0f;
             }
 
-            List<OrderedText> lines = tr.wrapLines(c.text, maxWidth - 14);
+            List<FormattedCharSequence> lines = font.split(c.text, maxWidth - 14);
             int cardH = Math.max(18, lines.size() * 10 + 8);
             int baseX = "LEFT".equalsIgnoreCase(pos) ? offsetX : (screenW - maxWidth - offsetX);
             int shift = (int) ((1.0f - slide) * (maxWidth + 20));
@@ -153,8 +153,8 @@ public class SideChatHud {
             ctx.fill(drawX, y + cardH - 2, drawX + barW, y + cardH, c.accentColor);
 
             int textY = y + 4;
-            for (OrderedText line : lines) {
-                ctx.drawTextWithShadow(tr, line, drawX + 8, textY, 0xFFF5F7FF);
+            for (FormattedCharSequence line : lines) {
+                ctx.drawString(font, line, drawX + 8, textY, 0xFFF5F7FF, true);
                 textY += 10;
             }
 
