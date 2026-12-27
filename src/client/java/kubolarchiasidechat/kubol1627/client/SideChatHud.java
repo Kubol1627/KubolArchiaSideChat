@@ -6,12 +6,19 @@ import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -32,58 +39,91 @@ public class SideChatHud {
     }
 
     private static final List<Card> cards = new ArrayList<>();
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final long SESSION_START = System.currentTimeMillis();
+
+    private static final Deque<Long> lmbClicks = new ArrayDeque<>();
+    private static final Deque<Long> rmbClicks = new ArrayDeque<>();
+    private static boolean prevLmb = false;
+    private static boolean prevRmb = false;
+
+    private static long flashUntil = 0L;
+    private static int flashColor = 0x00F5D4;
+    private static long lastAutoGg = 0L;
+
+    public static void triggerFlash(int rgb, long durationMs) {
+        if (!ConfigManager.getBool("utilBorderFlash", true)) return;
+        flashColor = rgb & 0x00FFFFFF;
+        flashUntil = System.currentTimeMillis() + durationMs;
+    }
 
     public static boolean handleMessage(Component message) {
-        if (!ConfigManager.isEnabled()) return true;
-
         String raw = message.getString().replaceAll("§[0-9a-fk-orA-FK-OR]", "").trim();
         if (raw.isEmpty()) return true;
 
-        JsonObject root = ConfigManager.getRoot();
-        String profileName = "kubolarchia";
-        if (root.has("global") && root.getAsJsonObject("global").has("activeProfile")) {
-            profileName = root.getAsJsonObject("global").get("activeProfile").getAsString();
+        Minecraft mc = Minecraft.getInstance();
+
+        // AutoGG po pojedynku / evencie
+        if (ConfigManager.getBool("utilAutoGG", false) && mc.player != null) {
+            String low = raw.toLowerCase();
+            if ((low.contains("[duel]") && low.contains("wygrał")) || (low.contains("[event]") && low.contains("wygrał"))) {
+                long now = System.currentTimeMillis();
+                if (now - lastAutoGg > 10000L) {
+                    lastAutoGg = now;
+                    mc.player.connection.sendChat("gg");
+                }
+            }
         }
+
+        // Chat Mentions (ktoś napisał Twój nick)
+        if (ConfigManager.getBool("utilChatMentions", true) && mc.player != null) {
+            String myName = mc.player.getName().getString().toLowerCase();
+            if (raw.toLowerCase().contains(myName) && !raw.toLowerCase().startsWith(myName + ":")) {
+                addCard(Component.literal("§e§l[PING] §f" + raw), 0xFFFFD166, 7000L);
+                triggerFlash(0xFFD166, 700L);
+            }
+        }
+
+        if (!ConfigManager.isEnabled()) return true;
+
+        JsonObject root = ConfigManager.getRoot();
+        String profileName = ConfigManager.getActiveProfileName();
 
         if (root.has("blacklist") && root.getAsJsonObject("blacklist").has(profileName)) {
             JsonObject bl = root.getAsJsonObject("blacklist").getAsJsonObject(profileName);
             if (bl.has("enabled") && bl.get("enabled").getAsBoolean() && bl.has("rules")) {
                 for (JsonElement el : bl.getAsJsonArray("rules")) {
-                    if (matchesRule(raw, el.getAsJsonObject())) {
-                        return true;
-                    }
+                    if (matchesRule(raw, el.getAsJsonObject())) return true;
                 }
             }
         }
 
-        if (root.has("filters") && root.getAsJsonObject("filters").has(profileName)) {
-            JsonArray filters = root.getAsJsonObject("filters").getAsJsonArray(profileName);
-            JsonObject bestRule = null;
-            int bestPriority = Integer.MIN_VALUE;
+        JsonArray filters = ConfigManager.getFiltersArray();
+        JsonObject bestRule = null;
+        int bestPriority = Integer.MIN_VALUE;
 
-            for (JsonElement el : filters) {
-                JsonObject rule = el.getAsJsonObject();
-                int prio = rule.has("priority") ? rule.get("priority").getAsInt() : 0;
-                if (prio > bestPriority && matchesRule(raw, rule)) {
-                    bestPriority = prio;
-                    bestRule = rule;
-                }
-            }
-
-            if (bestRule != null) {
-                int color = ConfigManager.parseHexColor(
-                        bestRule.has("colorHex") ? bestRule.get("colorHex").getAsString() : "#00F5D4",
-                        0xFF00F5D4
-                );
-                long durMs = (bestRule.has("durationSec") ? bestRule.get("durationSec").getAsLong() : 8L) * 1000L;
-                addCard(message, color, durMs);
-
-                boolean hide = bestRule.has("hideFromMainChat") && bestRule.get("hideFromMainChat").getAsBoolean();
-                return !hide;
+        for (JsonElement el : filters) {
+            JsonObject rule = el.getAsJsonObject();
+            int prio = rule.has("priority") ? rule.get("priority").getAsInt() : 0;
+            if (prio > bestPriority && matchesRule(raw, rule)) {
+                bestPriority = prio;
+                bestRule = rule;
             }
         }
 
-        // Auto-filtry KubolArchii (łapią [Sklep], [Skrzynki], [Kasyno] itd. nawet jeśli nie ma ich w JSON)
+        if (bestRule != null) {
+            int color = ConfigManager.parseHexColor(
+                    bestRule.has("colorHex") ? bestRule.get("colorHex").getAsString() : "#00F5D4",
+                    0xFF00F5D4
+            );
+            long durMs = (bestRule.has("durationSec") ? bestRule.get("durationSec").getAsLong() : 8L) * 1000L;
+            addCard(message, color, durMs);
+            if (raw.toLowerCase().contains("w walce")) triggerFlash(0xFF4D6D, 900L);
+
+            boolean hide = bestRule.has("hideFromMainChat") && bestRule.get("hideFromMainChat").getAsBoolean();
+            return !hide;
+        }
+
         if (ConfigManager.isKubolAutoFilters()) {
             String low = raw.toLowerCase();
             if (low.contains("[sklep]") || low.contains("[itemshop]") || low.contains("[skup]") || low.contains("[rynek]")) {
@@ -92,6 +132,7 @@ public class SideChatHud {
             }
             if (low.contains("[skrzynki]") || low.contains("[skrzynka]") || low.contains("[klucze]") || low.contains("[dzienna]")) {
                 addCard(message, 0xFFFFD166, 8000L);
+                triggerFlash(0xFFD166, 650L);
                 return true;
             }
             if (low.contains("[kasyno]") || low.contains("[coinflip]") || low.contains("[bank]") || low.contains("[przelew]")) {
@@ -104,6 +145,7 @@ public class SideChatHud {
             }
             if (low.contains("[antylogout]") || low.contains("[bounty]") || low.contains("[duel]") || low.contains("[awaria]")) {
                 addCard(message, 0xFFFF4D6D, 8000L);
+                triggerFlash(0xFF4D6D, 900L);
                 return true;
             }
         }
@@ -115,11 +157,9 @@ public class SideChatHud {
         String type = rule.has("type") ? rule.get("type").getAsString() : "contains";
         String pattern = rule.has("pattern") ? rule.get("pattern").getAsString() : "";
         if (pattern.isEmpty()) return false;
-
         try {
             if ("regex".equalsIgnoreCase(type)) {
-                return Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
-                        .matcher(text).find();
+                return Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text).find();
             } else {
                 return text.toLowerCase().contains(pattern.toLowerCase());
             }
@@ -129,45 +169,147 @@ public class SideChatHud {
     }
 
     public static void addCard(Component text, int color, long durationMs) {
+        int maxCards = ConfigManager.getInt("maxCards", 7);
         cards.add(0, new Card(text, color, durationMs));
-        if (cards.size() > 7) {
+        while (cards.size() > maxCards) {
             cards.remove(cards.size() - 1);
         }
         if (ConfigManager.isSoundsEnabled()) {
-            Minecraft client = Minecraft.getInstance();
-            client.getSoundManager().play(
-                    SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25F, 0.35F)
+            float pitch = ConfigManager.getInt("soundPitch", 125) / 100.0f;
+            Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, pitch, 0.35F)
             );
         }
     }
 
-    public static void clearCards() {
-        cards.clear();
+    public static void clearCards() { cards.clear(); }
+
+    private static void updateCps(long now) {
+        long win = GLFW.glfwGetCurrentContext();
+        if (win == 0L) return;
+        boolean lmb = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        boolean rmb = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
+        if (lmb && !prevLmb) lmbClicks.addLast(now);
+        if (rmb && !prevRmb) rmbClicks.addLast(now);
+        prevLmb = lmb;
+        prevRmb = rmb;
+        while (!lmbClicks.isEmpty() && now - lmbClicks.peekFirst() > 1000L) lmbClicks.removeFirst();
+        while (!rmbClicks.isEmpty() && now - rmbClicks.peekFirst() > 1000L) rmbClicks.removeFirst();
+    }
+
+    private static String getFacing(float yaw) {
+        float rot = (yaw % 360 + 360) % 360;
+        if (rot >= 315 || rot < 45) return "S";
+        if (rot < 135) return "W";
+        if (rot < 225) return "N";
+        return "E";
     }
 
     public static void render(GuiGraphics ctx) {
-        if (!ConfigManager.isEnabled()) return;
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || cards.isEmpty()) return;
+        if (client.player == null) return;
+
+        long now = System.currentTimeMillis();
+        updateCps(now);
 
         Font font = client.font;
         int screenW = client.getWindow().getGuiScaledWidth();
-        JsonObject hud = ConfigManager.getHudConfig();
+        int screenH = client.getWindow().getGuiScaledHeight();
+        int accentRgb = ConfigManager.getThemeAccentRgb();
+        int accentFull = 0xFF000000 | accentRgb;
+        int alphaBg = Math.max(80, Math.min(245, (int) (ConfigManager.getOpacityPercent() * 2.55f)));
+        int bgColor = (alphaBg << 24) | 0x0B0F1E;
+        boolean streamerMode = ConfigManager.getBool("utilStreamerMode", false);
 
+        // --- BORDER FLASH EFFECT ---
+        if (now < flashUntil) {
+            float f = (flashUntil - now) / 900.0f;
+            int a = Math.max(0, Math.min(180, (int) (f * 180)));
+            int col = (a << 24) | flashColor;
+            ctx.fill(0, 0, screenW, 3, col);
+            ctx.fill(0, screenH - 3, screenW, screenH, col);
+            ctx.fill(0, 0, 3, screenH, col);
+            ctx.fill(screenW - 3, 0, screenW, screenH, col);
+        }
+
+        // --- LUNAR / FEATHER HUD WIDGETS ---
+        int wx = 8;
+        int wy = 8;
+
+        if (ConfigManager.getBool("hudWatermark", true)) {
+            String wm = streamerMode ? "KUBOLARCHIA [LIVE]" : "KUBOLARCHIA CLIENT";
+            wy = drawWidget(ctx, font, wx, wy, wm, bgColor, accentFull, accentFull);
+        }
+
+        List<String> row1 = new ArrayList<>();
+        if (ConfigManager.getBool("hudFps", true)) row1.add("FPS: " + client.getFps());
+        if (ConfigManager.getBool("hudCps", true)) row1.add("CPS: " + lmbClicks.size() + " | " + rmbClicks.size());
+        if (ConfigManager.getBool("hudPing", true) && client.getConnection() != null) {
+            PlayerInfo pi = client.getConnection().getPlayerInfo(client.player.getUUID());
+            row1.add("PING: " + (pi != null ? pi.getLatency() : 0) + "ms");
+        }
+        if (!row1.isEmpty()) {
+            wy = drawWidget(ctx, font, wx, wy, String.join("  |  ", row1), bgColor, accentFull, 0xFFF5F7FF);
+        }
+
+        List<String> row2 = new ArrayList<>();
+        if (ConfigManager.getBool("hudOnline", false) && client.getConnection() != null) {
+            row2.add("ONLINE: " + client.getConnection().getOnlinePlayers().size());
+        }
+        if (ConfigManager.getBool("hudClock", false)) {
+            row2.add(LocalTime.now().format(TIME_FMT));
+        }
+        if (ConfigManager.getBool("hudSessionTime", false)) {
+            long sec = (now - SESSION_START) / 1000L;
+            row2.add(String.format("SESJA: %02d:%02d", sec / 60, sec % 60));
+        }
+        if (ConfigManager.getBool("hudBps", false)) {
+            double bps = client.player.getDeltaMovement().horizontalDistance() * 20.0;
+            row2.add(String.format("BPS: %.1f", bps));
+        }
+        if (!row2.isEmpty()) {
+            wy = drawWidget(ctx, font, wx, wy, String.join("  |  ", row2), bgColor, accentFull, 0xFFE2E8F0);
+        }
+
+        if (ConfigManager.getBool("hudCoords", true)) {
+            String coords = streamerMode
+                    ? "XYZ: [UKRYTE — STREAMER MODE]"
+                    : String.format("XYZ: %d, %d, %d  [%s]",
+                    (int) Math.floor(client.player.getX()),
+                    (int) Math.floor(client.player.getY()),
+                    (int) Math.floor(client.player.getZ()),
+                    getFacing(client.player.getYRot()));
+            wy = drawWidget(ctx, font, wx, wy, coords, bgColor, accentFull, 0xFFE2E8F0);
+        }
+
+        if (ConfigManager.getBool("hudItemDurability", true)) {
+            ItemStack hand = client.player.getMainHandItem();
+            if (!hand.isEmpty() && hand.isDamageableItem()) {
+                int max = hand.getMaxDamage();
+                int left = max - hand.getDamageValue();
+                int pct = max > 0 ? (int) ((left * 100.0) / max) : 100;
+                int durCol = pct > 50 ? 0xFF06D6A0 : (pct > 20 ? 0xFFFFD166 : 0xFFFF4D6D);
+                wy = drawWidget(ctx, font, wx, wy, hand.getHoverName().getString() + " (" + pct + "%)", bgColor, durCol, 0xFFF5F7FF);
+            }
+        }
+
+        if (ConfigManager.getBool("hudKeystrokes", false)) {
+            renderKeystrokes(ctx, font, wx, wy + 2, bgColor, accentFull);
+        }
+
+        // --- SIDECHAT CARDS ---
+        if (!ConfigManager.isEnabled() || cards.isEmpty()) return;
+
+        JsonObject hud = ConfigManager.getHudConfig();
         String pos = hud.has("position") ? hud.get("position").getAsString() : "RIGHT";
         int offsetX = hud.has("offsetX") ? hud.get("offsetX").getAsInt() : 10;
         int y = hud.has("offsetY") ? hud.get("offsetY").getAsInt() : 36;
         int maxWidth = hud.has("maxWidth") ? hud.get("maxWidth").getAsInt() : 240;
         int gap = hud.has("gap") ? hud.get("gap").getAsInt() : 5;
-
-        int alphaBg = Math.max(80, Math.min(245, (int) (ConfigManager.getOpacityPercent() * 2.55f)));
-        int bgColor = (alphaBg << 24) | 0x0B0F1E;
         boolean rgbMode = "RGB".equalsIgnoreCase(ConfigManager.getTheme());
-        int rgbAccent = 0xFF000000 | ConfigManager.getThemeAccentRgb();
+        boolean showBar = ConfigManager.getBool("showProgressBar", true);
 
-        long now = System.currentTimeMillis();
         Iterator<Card> it = cards.iterator();
-
         while (it.hasNext()) {
             Card c = it.next();
             long age = now - c.createdAt;
@@ -189,23 +331,55 @@ public class SideChatHud {
             int baseX = "LEFT".equalsIgnoreCase(pos) ? offsetX : (screenW - maxWidth - offsetX);
             int shift = (int) ((1.0f - slide) * (maxWidth + 20));
             int drawX = "LEFT".equalsIgnoreCase(pos) ? baseX - shift : baseX + shift;
-
-            int accent = rgbMode ? rgbAccent : c.accentColor;
+            int cardAccent = rgbMode ? accentFull : c.accentColor;
 
             ctx.fill(drawX, y, drawX + maxWidth, y + cardH, bgColor);
-            ctx.fill(drawX, y, drawX + 3, y + cardH, accent);
+            ctx.fill(drawX, y, drawX + 3, y + cardH, cardAccent);
 
-            float progress = 1.0f - ((float) age / c.durationMs);
-            int barW = (int) (maxWidth * Math.max(0f, progress));
-            ctx.fill(drawX, y + cardH - 2, drawX + barW, y + cardH, accent);
+            if (showBar) {
+                float progress = 1.0f - ((float) age / c.durationMs);
+                int barW = (int) (maxWidth * Math.max(0f, progress));
+                ctx.fill(drawX, y + cardH - 2, drawX + barW, y + cardH, cardAccent);
+            }
 
             int textY = y + 4;
             for (FormattedCharSequence line : lines) {
                 ctx.drawString(font, line, drawX + 8, textY, 0xFFF5F7FF, true);
                 textY += 10;
             }
-
             y += cardH + gap;
         }
+    }
+
+    private static int drawWidget(GuiGraphics ctx, Font font, int x, int y, String text, int bg, int accent, int textCol) {
+        int w = font.width(text) + 12;
+        ctx.fill(x, y, x + w, y + 14, bg);
+        ctx.fill(x, y, x + 2, y + 14, accent);
+        ctx.drawString(font, text, x + 6, y + 3, textCol, true);
+        return y + 17;
+    }
+
+    private static void renderKeystrokes(GuiGraphics ctx, Font font, int x, int y, int bg, int accent) {
+        long win = GLFW.glfwGetCurrentContext();
+        if (win == 0L) return;
+
+        int s = 18;
+        int g = 2;
+        drawKey(ctx, font, x + s + g, y, s, s, "W", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_W) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x, y + s + g, s, s, "A", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_A) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x + s + g, y + s + g, s, s, "S", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_S) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x + (s + g) * 2, y + s + g, s, s, "D", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_D) == GLFW.GLFW_PRESS, bg, accent);
+
+        int fullW = s * 3 + g * 2;
+        drawKey(ctx, font, x, y + (s + g) * 2, fullW, 12, "SPACE", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS, bg, accent);
+
+        int halfW = (fullW - g) / 2;
+        drawKey(ctx, font, x, y + (s + g) * 2 + 14, halfW, 14, "LMB " + lmbClicks.size(), GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x + halfW + g, y + (s + g) * 2 + 14, halfW, 14, "RMB " + rmbClicks.size(), GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS, bg, accent);
+    }
+
+    private static void drawKey(GuiGraphics ctx, Font font, int x, int y, int w, int h, String label, boolean down, int bg, int accent) {
+        ctx.fill(x, y, x + w, y + h, down ? accent : bg);
+        ctx.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, down ? 0xFF090C18 : 0xFFF5F7FF);
     }
 }
