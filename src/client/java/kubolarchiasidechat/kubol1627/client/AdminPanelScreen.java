@@ -145,7 +145,7 @@ public class AdminPanelScreen extends Screen {
         wAdm.items.add(cmdItem("Pet Spider-Man", "dajpetaspiderman", false));
         windows.add(wAdm);
 
-        // 4. PLAYERS (używa dolnego pola Input)
+        // 4. PLAYERS
         MhWindow wPl = new MhWindow("Players", 0, 0, winW);
         wPl.items.add(new MhItem("Alert (Input)", null, () -> runWithInput("alert ", "", false)));
         wPl.items.add(new MhItem("Give +10K$", null, () -> runWithInput("dajhajs ", " 10000", false)));
@@ -160,7 +160,7 @@ public class AdminPanelScreen extends Screen {
         wPl.items.add(new MhItem("Reset Gracza", null, () -> runWithInput("resetgracza ", "", false)));
         windows.add(wPl);
 
-        // 5. VISUALS & CLIENT (jak Mega Hack Pro box)
+        // 5. VISUALS & CLIENT
         JsonObject hud = ConfigManager.getHudConfig();
         String pos = hud.has("position") ? hud.get("position").getAsString() : "RIGHT";
         int widthVal = hud.has("maxWidth") ? hud.get("maxWidth").getAsInt() : 240;
@@ -251,7 +251,6 @@ public class AdminPanelScreen extends Screen {
         }));
         windows.add(wUtil);
 
-        // Pozycjonowanie kolumn jak w Mega Hacku
         if (!resetPos && oldPos.size() == windows.size()) {
             for (int i = 0; i < windows.size(); i++) {
                 windows.get(i).x = oldPos.get(i)[0];
@@ -346,12 +345,12 @@ public class AdminPanelScreen extends Screen {
 
         int headerH = 15;
         int rowH = 12;
+        Runnable pendingAction = null;
 
-        for (MhWindow w : windows) {
+        for (MhWindow w : new ArrayList<>(windows)) {
             int wx = w.x;
             int wy = w.y + slideY;
 
-            // Nagłówek Mega Hacka (fioletowy / motyw)
             boolean hHead = mouseX >= wx && mouseX <= wx + w.w && mouseY >= wy && mouseY <= wy + headerH;
             boolean hCollapse = mouseX >= wx && mouseX <= wx + 15 && mouseY >= wy && mouseY <= wy + headerH;
 
@@ -389,12 +388,16 @@ public class AdminPanelScreen extends Screen {
                 int txtCol = isOn ? accent : (hRow ? 0xFFFFFF : 0xD2D6E6);
                 ctx.drawString(this.font, item.label, wx + 6, ry + 2, withAlpha(txtCol, ease), false);
 
-                if (clicked && hRow) {
+                if (clicked && hRow && pendingAction == null) {
                     playClick();
-                    item.action.run();
+                    pendingAction = item.action;
                 }
                 ry += rowH;
             }
+        }
+
+        if (pendingAction != null) {
+            pendingAction.run();
         }
 
         super.render(ctx, mouseX, mouseY, delta);
