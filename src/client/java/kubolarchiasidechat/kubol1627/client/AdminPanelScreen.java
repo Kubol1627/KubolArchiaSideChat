@@ -18,11 +18,13 @@ import java.util.List;
 public class AdminPanelScreen extends Screen {
     private static class MhItem {
         final String label;
+        final String bindId; // np. "cmd:pety" albo "toggle:hudFps" albo null
         final Boolean state;
         final Runnable action;
 
-        MhItem(String label, Boolean state, Runnable action) {
+        MhItem(String label, String bindId, Boolean state, Runnable action) {
             this.label = label;
+            this.bindId = bindId;
             this.state = state;
             this.action = action;
         }
@@ -47,9 +49,17 @@ public class AdminPanelScreen extends Screen {
     private int dragOffX = 0, dragOffY = 0;
 
     private long openTime;
-    private boolean mouseWasDown = false;
-    private boolean waitingForKey = false;
+    private boolean lmbWasDown = false;
+    private boolean rmbWasDown = false;
+
+    private boolean waitingForMenuKey = false;
+    private String waitingForBindId = null;
     private long waitKeyStart = 0L;
+
+    // Popup po kliknięciu PPM (Add Keybind / Remove Keybind)
+    private String ctxBindId = null;
+    private String ctxLabel = null;
+    private int ctxX = 0, ctxY = 0;
 
     private EditBox inputBox;
 
@@ -64,7 +74,7 @@ public class AdminPanelScreen extends Screen {
         int barW = Math.min(380, this.width - 20);
         this.inputBox = new EditBox(this.font, (this.width - barW) / 2, this.height - 24, barW, 16, Component.literal("Input"));
         this.inputBox.setMaxLength(160);
-        this.inputBox.setHint(Component.literal("Input: nick / tekst /alert / nowy filtr / API_KEY;VIDEO_ID dla YT..."));
+        this.inputBox.setHint(Component.literal("Input: nick / tekst /alert / filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!"));
         this.addRenderableWidget(this.inputBox);
 
         buildWindows(true);
@@ -88,7 +98,7 @@ public class AdminPanelScreen extends Screen {
 
         // 1. HUD MODS
         MhWindow wHud = new MhWindow("HUD Mods", 0, 0, winW);
-        wHud.items.add(new MhItem("Edit HUD (Drag)", null, () -> Minecraft.getInstance().setScreen(new HudEditorScreen())));
+        wHud.items.add(new MhItem("Edit HUD (Drag)", null, null, () -> Minecraft.getInstance().setScreen(new HudEditorScreen())));
         wHud.items.add(tItem("SideChat HUD", "enabled", true));
         wHud.items.add(tItem("Auto-Filtry SMP", "kubolAutoFilters", true));
         wHud.items.add(tItem("Watermark", "hudWatermark", true));
@@ -152,57 +162,58 @@ public class AdminPanelScreen extends Screen {
 
         // 4. PLAYERS
         MhWindow wPl = new MhWindow("Players", 0, 0, winW);
-        wPl.items.add(new MhItem("Alert (Input)", null, () -> runWithInput("alert ", "", false)));
-        wPl.items.add(new MhItem("Give +10K$", null, () -> runWithInput("dajhajs ", " 10000", false)));
-        wPl.items.add(new MhItem("Give +100K$", null, () -> runWithInput("dajhajs ", " 100000", false)));
-        wPl.items.add(new MhItem("Troll Menu", null, () -> runWithInput("troll ", "", true)));
-        wPl.items.add(new MhItem("Sprawdzarka", null, () -> runWithInput("sprawdzarka ", " xray", false)));
-        wPl.items.add(new MhItem("Czysty", null, () -> runWithInput("czysty ", "", false)));
-        wPl.items.add(new MhItem("Klucz Legend.", null, () -> runWithInput("dajklucz ", " Legendarny", false)));
-        wPl.items.add(new MhItem("Klucz Mityczny", null, () -> runWithInput("dajklucz ", " Mityczny", false)));
-        wPl.items.add(new MhItem("Staty Gracza", null, () -> runWithInput("staty ", "", true)));
-        wPl.items.add(new MhItem("Reset Hasła", null, () -> runWithInput("resetujhaslo ", "", false)));
-        wPl.items.add(new MhItem("Reset Gracza", null, () -> runWithInput("resetgracza ", "", false)));
+        wPl.items.add(new MhItem("Alert (Input)", null, null, () -> runWithInput("alert ", "", false)));
+        wPl.items.add(new MhItem("Give +10K$", null, null, () -> runWithInput("dajhajs ", " 10000", false)));
+        wPl.items.add(new MhItem("Give +100K$", null, null, () -> runWithInput("dajhajs ", " 100000", false)));
+        wPl.items.add(new MhItem("Troll Menu", null, null, () -> runWithInput("troll ", "", true)));
+        wPl.items.add(new MhItem("Sprawdzarka", null, null, () -> runWithInput("sprawdzarka ", " xray", false)));
+        wPl.items.add(new MhItem("Czysty", null, null, () -> runWithInput("czysty ", "", false)));
+        wPl.items.add(new MhItem("Klucz Legend.", null, null, () -> runWithInput("dajklucz ", " Legendarny", false)));
+        wPl.items.add(new MhItem("Klucz Mityczny", null, null, () -> runWithInput("dajklucz ", " Mityczny", false)));
+        wPl.items.add(new MhItem("Staty Gracza", null, null, () -> runWithInput("staty ", "", true)));
+        wPl.items.add(new MhItem("Reset Hasła", null, null, () -> runWithInput("resetujhaslo ", "", false)));
+        wPl.items.add(new MhItem("Reset Gracza", null, null, () -> runWithInput("resetgracza ", "", false)));
         windows.add(wPl);
 
         // 5. CLIENT PRO
         JsonObject hud = ConfigManager.getHudConfig();
         String pos = hud.has("position") ? hud.get("position").getAsString() : "RIGHT";
         int widthVal = hud.has("maxWidth") ? hud.get("maxWidth").getAsInt() : 240;
-        String keyLabel = waitingForKey ? "PRESS KEY..." : ConfigManager.getKeyName(ConfigManager.getInt("menuKey", GLFW.GLFW_KEY_RIGHT_SHIFT));
+        String keyLabel = waitingForMenuKey ? "PRESS KEY..." : ConfigManager.getKeyName(ConfigManager.getInt("menuKey", GLFW.GLFW_KEY_RIGHT_SHIFT));
 
         MhWindow wVis = new MhWindow("Client Pro", 0, 0, winW);
-        wVis.items.add(new MhItem("Key: " + keyLabel, null, () -> {
-            waitingForKey = true;
+        wVis.items.add(new MhItem("Key: " + keyLabel, null, null, () -> {
+            waitingForMenuKey = true;
+            waitingForBindId = null;
             waitKeyStart = System.currentTimeMillis();
             buildWindows(false);
         }));
-        wVis.items.add(new MhItem("Theme: " + ConfigManager.getTheme(), null, () -> {
+        wVis.items.add(new MhItem("Theme: " + ConfigManager.getTheme(), null, null, () -> {
             ConfigManager.cycleTheme();
             buildWindows(false);
         }));
-        wVis.items.add(new MhItem("Opacity: " + ConfigManager.getOpacityPercent() + "%", null, () -> {
+        wVis.items.add(new MhItem("Opacity: " + ConfigManager.getOpacityPercent() + "%", null, null, () -> {
             ConfigManager.cycleOpacity();
             buildWindows(false);
         }));
-        wVis.items.add(new MhItem("Cards: " + pos, null, () -> {
+        wVis.items.add(new MhItem("Cards: " + pos, null, null, () -> {
             ConfigManager.getHudConfig().addProperty("position", "LEFT".equalsIgnoreCase(pos) ? "RIGHT" : "LEFT");
             ConfigManager.save();
             buildWindows(false);
         }));
-        wVis.items.add(new MhItem("Width: " + widthVal + "px", null, () -> {
+        wVis.items.add(new MhItem("Width: " + widthVal + "px", null, null, () -> {
             ConfigManager.getHudConfig().addProperty("maxWidth", widthVal >= 320 ? 200 : widthVal + 40);
             ConfigManager.save();
             buildWindows(false);
         }));
-        wVis.items.add(new MhItem("Sort Windows", null, () -> buildWindows(true)));
-        wVis.items.add(new MhItem("Test Card", null, () ->
+        wVis.items.add(new MhItem("Sort Windows", null, null, () -> buildWindows(true)));
+        wVis.items.add(new MhItem("Test Card", null, null, () ->
                 SideChatHud.addCard(Component.literal("§d[KubolArchia] §fMegaHack UI działa!"), 0xFF000000 | ConfigManager.getThemeAccentRgb(), 6000L)));
-        wVis.items.add(new MhItem("Reload JSON", null, () -> {
+        wVis.items.add(new MhItem("Reload JSON", null, null, () -> {
             ConfigManager.load();
             buildWindows(false);
         }));
-        wVis.items.add(new MhItem("Clear Cards", null, SideChatHud::clearCards));
+        wVis.items.add(new MhItem("Clear Cards", null, null, SideChatHud::clearCards));
         windows.add(wVis);
 
         // 6. UTILITY & YT
@@ -211,7 +222,7 @@ public class AdminPanelScreen extends Screen {
         wUtil.items.add(tItem("Chat Mentions", "utilChatMentions", true));
         wUtil.items.add(tItem("Border Flash", "utilBorderFlash", true));
         wUtil.items.add(tItem("AutoGG", "utilAutoGG", false));
-        wUtil.items.add(new MhItem("Send Coords", null, () -> {
+        wUtil.items.add(new MhItem("Send Coords", null, null, () -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
                 mc.player.connection.sendChat(String.format("Kordy: %d, %d, %d",
@@ -221,7 +232,7 @@ public class AdminPanelScreen extends Screen {
                 this.onClose();
             }
         }));
-        wUtil.items.add(new MhItem("+ Add Filter", null, () -> {
+        wUtil.items.add(new MhItem("+ Add Filter", null, null, () -> {
             String pat = inputBox != null ? inputBox.getValue().trim() : "";
             if (!pat.isEmpty()) {
                 ConfigManager.addFilter(pat, "#00F5D4", false);
@@ -229,14 +240,14 @@ public class AdminPanelScreen extends Screen {
                 SideChatHud.addCard(Component.literal("§aDodano filtr: §f" + pat), 0xFF00F5D4, 4000L);
             }
         }));
-        wUtil.items.add(new MhItem("- Del Last Filter", null, () -> {
+        wUtil.items.add(new MhItem("- Del Last Filter", null, null, () -> {
             JsonArray arr = ConfigManager.getFiltersArray();
             if (!arr.isEmpty()) {
                 ConfigManager.removeFilter(arr.size() - 1);
                 SideChatHud.addCard(Component.literal("§cUsunięto ostatni filtr!"), 0xFFFF4D6D, 4000L);
             }
         }));
-        wUtil.items.add(new MhItem("YT: " + (YouTubeChatManager.isRunning() ? "LIVE" : "CONNECT"), null, () -> {
+        wUtil.items.add(new MhItem("YT: " + (YouTubeChatManager.isRunning() ? "LIVE" : "CONNECT"), null, null, () -> {
             if (YouTubeChatManager.isRunning()) {
                 YouTubeChatManager.disconnect();
             } else {
@@ -250,13 +261,12 @@ public class AdminPanelScreen extends Screen {
             }
             buildWindows(false);
         }));
-        wUtil.items.add(new MhItem("MEME ALERT XD", null, () -> {
+        wUtil.items.add(new MhItem("MEME ALERT XD", null, null, () -> {
             SideChatHud.addCard(Component.literal("§d§l[MEGAHACK] §f9999 IQ u Kubol1627!"), 0xFFB84DFF, 6000L);
             SideChatHud.triggerFlash(0xB84DFF, 800L);
         }));
         windows.add(wUtil);
 
-        // Inteligentne układanie (Masonry) - zero nachodzenia!
         if (!resetPos && oldPos.size() == windows.size()) {
             for (int i = 0; i < windows.size(); i++) {
                 windows.get(i).x = oldPos.get(i)[0];
@@ -281,14 +291,14 @@ public class AdminPanelScreen extends Screen {
 
     private MhItem tItem(String label, String key, boolean def) {
         boolean cur = ConfigManager.getBool(key, def);
-        return new MhItem(label, cur, () -> {
+        return new MhItem(label, "toggle:" + key, cur, () -> {
             ConfigManager.setBool(key, !cur);
             buildWindows(false);
         });
     }
 
     private MhItem cmdItem(String label, String cmd, boolean closeAfter) {
-        return new MhItem(label, null, () -> {
+        return new MhItem(label, "cmd:" + cmd, null, () -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) mc.player.connection.sendCommand(cmd);
             if (closeAfter) this.onClose();
@@ -318,15 +328,29 @@ public class AdminPanelScreen extends Screen {
     }
 
     private void pollNewKeybind(long window, long now) {
-        if (!waitingForKey || window == 0L || now - waitKeyStart < 250L) return;
+        if ((!waitingForMenuKey && waitingForBindId == null) || window == 0L || now - waitKeyStart < 250L) return;
+
+        if (GLFW.glfwGetKey(window, GLFW.GLFW_KEY_ESCAPE) == GLFW.GLFW_PRESS) {
+            waitingForMenuKey = false;
+            waitingForBindId = null;
+            buildWindows(false);
+            return;
+        }
+
         for (int k = 32; k <= 348; k++) {
             if (k == GLFW.GLFW_KEY_ESCAPE) continue;
             if (GLFW.glfwGetKey(window, k) == GLFW.GLFW_PRESS) {
-                ConfigManager.setInt("menuKey", k);
-                waitingForKey = false;
+                if (waitingForMenuKey) {
+                    ConfigManager.setInt("menuKey", k);
+                    waitingForMenuKey = false;
+                    SideChatHud.addCard(Component.literal("§aNowy klawisz panelu: §e" + ConfigManager.getKeyName(k)), 0xFF06D6A0, 4000L);
+                } else if (waitingForBindId != null) {
+                    ConfigManager.setKeybind(waitingForBindId, k);
+                    SideChatHud.addCard(Component.literal("§aDodano Keybind §e[" + ConfigManager.getKeyName(k) + "]"), 0xFF06D6A0, 4000L);
+                    waitingForBindId = null;
+                }
                 playClick();
                 buildWindows(false);
-                SideChatHud.addCard(Component.literal("§aNowy klawisz panelu: §e" + ConfigManager.getKeyName(k)), 0xFF06D6A0, 4000L);
                 return;
             }
         }
@@ -345,14 +369,46 @@ public class AdminPanelScreen extends Screen {
         int accent = ConfigManager.getThemeAccentRgb();
         ctx.fill(0, 0, this.width, this.height, withAlpha(0x05050A, 0.45f * ease));
 
-        boolean mouseDown = win != 0L && GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-        boolean clicked = mouseDown && !mouseWasDown;
-        if (!mouseDown) draggingWin = null;
-        mouseWasDown = mouseDown;
+        boolean lmbDown = win != 0L && GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        boolean lmbClicked = lmbDown && !lmbWasDown;
+        if (!lmbDown) draggingWin = null;
+        lmbWasDown = lmbDown;
+
+        boolean rmbDown = win != 0L && GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
+        boolean rmbClicked = rmbDown && !rmbWasDown;
+        rmbWasDown = rmbDown;
 
         if (draggingWin != null) {
             draggingWin.x = Math.max(2, Math.min(this.width - draggingWin.w - 2, mouseX - dragOffX));
             draggingWin.y = Math.max(2, Math.min(this.height - 40, mouseY - dragOffY));
+        }
+
+        // Najpierw sprawdzamy kliknięcie w popup PPM (jeśli otwarty)
+        boolean popupHandled = false;
+        if (ctxBindId != null && lmbClicked) {
+            int popW = 86;
+            boolean hasBind = ConfigManager.getKeybind(ctxBindId) > 0;
+            int popH = hasBind ? 30 : 16;
+
+            boolean inAdd = mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY && mouseY < ctxY + 15;
+            boolean inRem = hasBind && mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY + 15 && mouseY <= ctxY + popH;
+
+            if (inAdd) {
+                waitingForBindId = ctxBindId;
+                waitingForMenuKey = false;
+                waitKeyStart = now;
+                ctxBindId = null;
+                playClick();
+                popupHandled = true;
+            } else if (inRem) {
+                ConfigManager.removeKeybind(ctxBindId);
+                SideChatHud.addCard(Component.literal("§cUsunięto Keybind dla §f" + ctxLabel), 0xFFFF4D6D, 3500L);
+                ctxBindId = null;
+                playClick();
+                popupHandled = true;
+            } else {
+                ctxBindId = null;
+            }
         }
 
         int headerH = 15;
@@ -370,10 +426,10 @@ public class AdminPanelScreen extends Screen {
             ctx.drawString(this.font, w.collapsed ? "+" : "-", wx + 5, wy + 4, withAlpha(0xFFFFFF, ease), false);
             ctx.drawCenteredString(this.font, w.title, wx + w.w / 2 + 3, wy + 4, withAlpha(0xFFFFFF, ease));
 
-            if (clicked && hCollapse) {
+            if (!popupHandled && lmbClicked && hCollapse) {
                 w.collapsed = !w.collapsed;
                 playClick();
-            } else if (clicked && hHead) {
+            } else if (!popupHandled && lmbClicked && hHead) {
                 draggingWin = w;
                 dragOffX = mouseX - w.x;
                 dragOffY = mouseY - w.y;
@@ -400,11 +456,52 @@ public class AdminPanelScreen extends Screen {
                 int txtCol = isOn ? accent : (hRow ? 0xFFFFFF : 0xD2D6E6);
                 ctx.drawString(this.font, item.label, wx + 6, ry + 2, withAlpha(txtCol, ease), false);
 
-                if (clicked && hRow && pendingAction == null) {
+                // Wyświetlanie przypisanego klawisza po prawej stronie wiersza
+                if (item.bindId != null) {
+                    String badge = null;
+                    if (item.bindId.equals(waitingForBindId)) {
+                        badge = "[...]";
+                    } else {
+                        int code = ConfigManager.getKeybind(item.bindId);
+                        if (code > 0) badge = "[" + ConfigManager.getKeyName(code) + "]";
+                    }
+                    if (badge != null) {
+                        int bw = this.font.width(badge);
+                        ctx.drawString(this.font, badge, wx + w.w - bw - 3, ry + 2, withAlpha(0xFFD166, ease), false);
+                    }
+                }
+
+                if (!popupHandled && lmbClicked && hRow && pendingAction == null) {
                     playClick();
                     pendingAction = item.action;
+                } else if (rmbClicked && hRow && item.bindId != null) {
+                    ctxBindId = item.bindId;
+                    ctxLabel = item.label;
+                    ctxX = Math.min(this.width - 90, mouseX);
+                    ctxY = Math.min(this.height - 55, mouseY);
+                    playClick();
                 }
                 ry += rowH;
+            }
+        }
+
+        // Rysowanie popupu PPM nad wszystkimi oknami
+        if (ctxBindId != null) {
+            int popW = 86;
+            boolean hasBind = ConfigManager.getKeybind(ctxBindId) > 0;
+            int popH = hasBind ? 30 : 16;
+
+            ctx.fill(ctxX - 1, ctxY - 1, ctxX + popW + 1, ctxY + popH + 1, withAlpha(accent, 0.95f));
+            ctx.fill(ctxX, ctxY, ctxX + popW, ctxY + popH, 0xF212121A);
+
+            boolean hAdd = mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY && mouseY < ctxY + 15;
+            ctx.fill(ctxX, ctxY, ctxX + popW, ctxY + 15, hAdd ? withAlpha(accent, 0.35f) : 0x00000000);
+            ctx.drawString(this.font, hasBind ? "Change Keybind" : "Add Keybind", ctxX + 5, ctxY + 4, 0xFFFFFFFF, false);
+
+            if (hasBind) {
+                boolean hRem = mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY + 15 && mouseY <= ctxY + popH;
+                ctx.fill(ctxX, ctxY + 15, ctxX + popW, ctxY + popH, hRem ? 0x66FF4D6D : 0x00000000);
+                ctx.drawString(this.font, "Remove Keybind", ctxX + 5, ctxY + 19, 0xFFFF6B81, false);
             }
         }
 
