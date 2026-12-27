@@ -35,6 +35,8 @@ public class AdminPanelScreen extends Screen {
     private long openTime;
     private long tabSwitchTime;
     private boolean mouseWasDown = false;
+    private boolean waitingForKey = false;
+    private long waitKeyStart = 0L;
 
     private EditBox playerInputBox;
     private EditBox filterPatternBox;
@@ -104,6 +106,8 @@ public class AdminPanelScreen extends Screen {
     private void rebuildTiles() {
         // 0. HUD MODS
         hudTiles.clear();
+        hudTiles.add(new ModuleTile("Przesuń HUD (Myszką)", "Złap i przesuń staty po ekranie", null, () ->
+                Minecraft.getInstance().setScreen(new HudEditorScreen())));
         hudTiles.add(toggleTile("SideChat HUD", "Karty wiadomości po boku", "enabled", true));
         hudTiles.add(toggleTile("Auto-Filtry SMP", "[Sklep], [Skrzynki], [Kasyno]", "kubolAutoFilters", true));
         hudTiles.add(toggleTile("Watermark", "Logo KubolArchia Client", "hudWatermark", true));
@@ -120,7 +124,7 @@ public class AdminPanelScreen extends Screen {
         hudTiles.add(toggleTile("Dźwięki Kart", "Ping przy nowej karcie", "soundsEnabled", true));
         hudTiles.add(toggleTile("Pasek Czasu", "Odliczanie na dole karty", "showProgressBar", true));
 
-        // 1. KUBOL SMP (szybkie komendy gracza)
+        // 1. KUBOL SMP
         smpTiles.clear();
         smpTiles.add(cmdTile("Menu Główne", "/menu", "menu", true));
         smpTiles.add(cmdTile("Sklep", "/sklep", "sklep", true));
@@ -153,13 +157,21 @@ public class AdminPanelScreen extends Screen {
         int gapVal = hud.has("gap") ? hud.get("gap").getAsInt() : 5;
         int maxCards = ConfigManager.getInt("maxCards", 7);
         int pitch = ConfigManager.getInt("soundPitch", 125);
+        String keyLabel = waitingForKey ? "NACIŚNIJ KLAWISZ..." : ConfigManager.getKeyName(ConfigManager.getInt("menuKey", GLFW.GLFW_KEY_RIGHT_SHIFT));
 
         customTiles.clear();
+        customTiles.add(new ModuleTile("Klawisz Panelu: " + keyLabel, "Kliknij i wciśnij nowy klawisz", null, () -> {
+            waitingForKey = true;
+            waitKeyStart = System.currentTimeMillis();
+            rebuildTiles();
+        }));
+        customTiles.add(new ModuleTile("Przesuń HUD (Myszką)", "Ustaw położenie FPS/Kordów", null, () ->
+                Minecraft.getInstance().setScreen(new HudEditorScreen())));
         customTiles.add(new ModuleTile("Motyw: " + ConfigManager.getTheme(), "8 stylów + RGB Rainbow", null, () -> {
             ConfigManager.cycleTheme();
             rebuildTiles();
         }));
-        customTiles.add(new ModuleTile("Strona: " + pos, "LEFT / RIGHT", null, () -> {
+        customTiles.add(new ModuleTile("Strona Kart: " + pos, "LEFT / RIGHT", null, () -> {
             ConfigManager.getHudConfig().addProperty("position", "LEFT".equalsIgnoreCase(pos) ? "RIGHT" : "LEFT");
             ConfigManager.save();
             rebuildTiles();
@@ -178,7 +190,7 @@ public class AdminPanelScreen extends Screen {
             ConfigManager.setInt("maxCards", next);
             rebuildTiles();
         }));
-        customTiles.add(new ModuleTile("Pozycja Y: " + offsetY + "px", "Przesunięcie w dół", null, () -> {
+        customTiles.add(new ModuleTile("Pozycja Y Kart: " + offsetY + "px", "Przesunięcie kart w dół", null, () -> {
             ConfigManager.getHudConfig().addProperty("offsetY", offsetY >= 120 ? 12 : offsetY + 18);
             ConfigManager.save();
             rebuildTiles();
@@ -193,15 +205,14 @@ public class AdminPanelScreen extends Screen {
             rebuildTiles();
         }));
         customTiles.add(new ModuleTile("Testowa Karta", "Podgląd aktualnego stylu", null, () ->
-                SideChatHud.addCard(Component.literal("§d[KubolArchia] §fClient v4.0 ULTRA śmiga!"), 0xFF000000 | ConfigManager.getThemeAccentRgb(), 6000L)));
+                SideChatHud.addCard(Component.literal("§d[KubolArchia] §fClient v4.1 śmiga!"), 0xFF000000 | ConfigManager.getThemeAccentRgb(), 6000L)));
         customTiles.add(new ModuleTile("Reload JSON", "Przeładuj config z dysku", null, () -> {
             ConfigManager.load();
             rebuildTiles();
             SideChatHud.addCard(Component.literal("§aPrzeładowano kubolarchiasidechat.json!"), 0xFF06D6A0, 4000L);
         }));
-        customTiles.add(new ModuleTile("Wyczyść Karty", "Usuń wszystkie karty z HUD", null, SideChatHud::clearCards));
 
-        // 4. UTILITY (Lunar/Feather QoL)
+        // 4. UTILITY
         utilityTiles.clear();
         utilityTiles.add(toggleTile("Streamer Mode", "Ukrywa kordy XYZ na HUDzie", "utilStreamerMode", false));
         utilityTiles.add(toggleTile("Chat Mentions", "Ping gdy ktoś napisze Twój nick", "utilChatMentions", true));
@@ -305,9 +316,27 @@ public class AdminPanelScreen extends Screen {
         return (a << 24) | (rgb & 0x00FFFFFF);
     }
 
+    private void pollNewKeybind(long window, long now) {
+        if (!waitingForKey || window == 0L || now - waitKeyStart < 250L) return;
+        for (int k = 32; k <= 348; k++) {
+            if (k == GLFW.GLFW_KEY_ESCAPE) continue;
+            if (GLFW.glfwGetKey(window, k) == GLFW.GLFW_PRESS) {
+                ConfigManager.setInt("menuKey", k);
+                waitingForKey = false;
+                playClick();
+                rebuildTiles();
+                SideChatHud.addCard(Component.literal("§aNowy klawisz panelu: §e" + ConfigManager.getKeyName(k)), 0xFF06D6A0, 4000L);
+                return;
+            }
+        }
+    }
+
     @Override
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         long now = System.currentTimeMillis();
+        long window = GLFW.glfwGetCurrentContext();
+        pollNewKeybind(window, now);
+
         float openT = Math.min(1.0f, (now - openTime) / 240.0f);
         float ease = 1.0f - (float) Math.pow(1.0f - openT, 3);
         float tabT = Math.min(1.0f, (now - tabSwitchTime) / 150.0f);
@@ -329,9 +358,8 @@ public class AdminPanelScreen extends Screen {
         ctx.fill(px + sideW, py, px + sideW + 1, py + panelH, withAlpha(0x1E2642, ease));
 
         ctx.drawString(this.font, "§lKUBOLARCHIA", px + 10, py + 10, withAlpha(accent, ease), true);
-        ctx.drawString(this.font, "§8ULTRA v4.0", px + 10, py + 21, withAlpha(0x7A86A8, ease), false);
+        ctx.drawString(this.font, "§8ULTRA v4.1", px + 10, py + 21, withAlpha(0x7A86A8, ease), false);
 
-        long window = GLFW.glfwGetCurrentContext();
         boolean mouseDown = window != 0L && GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
         boolean clicked = mouseDown && !mouseWasDown;
         mouseWasDown = mouseDown;
@@ -354,6 +382,7 @@ public class AdminPanelScreen extends Screen {
             if (clicked && hover && !active) {
                 activeTab = i;
                 page = 0;
+                waitingForKey = false;
                 tabSwitchTime = now;
                 updateInputVisibility();
                 playClick();
