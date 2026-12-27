@@ -6,6 +6,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -27,6 +31,32 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register((guiGraphics, deltaTracker) -> SideChatHud.render(guiGraphics));
 
+        // Streamer Mode: cenzura hasla w /login i /register na pasku czatu
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (screen instanceof ChatScreen) {
+                ScreenEvents.afterRender(screen).register((s, ctx, mouseX, mouseY, tickDelta) -> {
+                    if (!ConfigManager.getBool("utilStreamerMode", false)) return;
+                    for (GuiEventListener child : s.children()) {
+                        if (child instanceof EditBox box) {
+                            String masked = maskAuthCommand(box.getValue());
+                            if (masked != null) {
+                                int x = box.getX() - 2;
+                                int y = box.getY() - 2;
+                                int w = box.getWidth() + 4;
+                                int h = box.getHeight() + 2;
+                                ctx.fill(x, y, x + w, y + h, 0xFF0B0F1E);
+                                ctx.drawString(client.font, masked, box.getX(), box.getY(), 0xFFFFFFFF, true);
+                                String tag = "§d[STREAMER MODE]";
+                                int tw = client.font.width(tag);
+                                ctx.drawString(client.font, tag, x + w - tw - 4, box.getY(), 0xFFFFFFFF, true);
+                            }
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             long window = GLFW.glfwGetCurrentContext();
             if (window == 0L) return;
@@ -40,7 +70,7 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
             }
             menuKeyDown = menuPressed;
 
-            // Obsługa makr / keybindów (z bezpiecznikiem na typy!)
+            // Obsluga makr / keybindow
             if (client.player != null && client.screen == null) {
                 JsonObject kbs = ConfigManager.getKeybinds();
                 for (Map.Entry<String, JsonElement> entry : kbs.entrySet()) {
@@ -73,5 +103,24 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
                 }
             }
         });
+    }
+
+    private static String maskAuthCommand(String val) {
+        if (val == null || val.isEmpty()) return null;
+        String low = val.toLowerCase();
+        String[] prefixes = {"/login ", "/l ", "/zaloguj ", "/register ", "/reg ", "/zarejestruj "};
+        for (String p : prefixes) {
+            if (low.startsWith(p)) {
+                String cmdPart = val.substring(0, p.length());
+                String secret = val.substring(p.length());
+                StringBuilder sb = new StringBuilder(cmdPart);
+                for (int i = 0; i < secret.length(); i++) {
+                    char c = secret.charAt(i);
+                    sb.append(c == ' ' ? ' ' : '*');
+                }
+                return sb.toString();
+            }
+        }
+        return null;
     }
 }
