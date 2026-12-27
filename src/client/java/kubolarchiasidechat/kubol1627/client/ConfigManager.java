@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
+import org.lwjgl.glfw.GLFW;
 
 import java.awt.Color;
 import java.io.InputStream;
@@ -30,6 +31,9 @@ public class ConfigManager {
                 "maxCards": 7,
                 "showProgressBar": true,
                 "soundPitch": 125,
+                "menuKey": 344,
+                "hudX": 8,
+                "hudY": 125,
                 "hudWatermark": true,
                 "hudFps": true,
                 "hudCps": true,
@@ -129,6 +133,24 @@ public class ConfigManager {
     public static void setInt(String key, int val) {
         getGlobal().addProperty(key, val);
         save();
+    }
+
+    public static String getKeyName(int keyCode) {
+        if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) return "RSHIFT";
+        if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT) return "LSHIFT";
+        if (keyCode == GLFW.GLFW_KEY_RIGHT_CONTROL) return "RCTRL";
+        if (keyCode == GLFW.GLFW_KEY_LEFT_CONTROL) return "LCTRL";
+        if (keyCode == GLFW.GLFW_KEY_RIGHT_ALT) return "RALT";
+        if (keyCode == GLFW.GLFW_KEY_LEFT_ALT) return "LALT";
+        if (keyCode == GLFW.GLFW_KEY_TAB) return "TAB";
+        if (keyCode == GLFW.GLFW_KEY_INSERT) return "INSERT";
+        if (keyCode == GLFW.GLFW_KEY_HOME) return "HOME";
+        if (keyCode == GLFW.GLFW_KEY_DELETE) return "DELETE";
+        if (keyCode >= GLFW.GLFW_KEY_F1 && keyCode <= GLFW.GLFW_KEY_F12) {
+            return "F" + (keyCode - GLFW.GLFW_KEY_F1 + 1);
+        }
+        String name = GLFW.glfwGetKeyName(keyCode, 0);
+        return name != null ? name.toUpperCase() : ("KEY_" + keyCode);
     }
 
     public static boolean isEnabled() { return getBool("enabled", true); }
