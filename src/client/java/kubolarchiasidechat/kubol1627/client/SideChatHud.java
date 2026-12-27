@@ -347,22 +347,60 @@ public class SideChatHud {
             drawScaledTextWidget(ctx, font, "ip", "Server IP", new String[]{"hudServerIp"}, 8, 241, "IP: " + ip, bgColor, accentFull, 0xFFE2E8F0);
         }
 
-        // 9. Armor %
+ // 9. Armor % (ikony zbroi + procenty jak w Lunar/Feather)
         if (ConfigManager.getBool("hudArmor", false)) {
             EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-            String[] labels = {"H", "C", "L", "B"};
-            List<String> parts = new ArrayList<>();
-            for (int i = 0; i < slots.length; i++) {
-                ItemStack st = client.player.getItemBySlot(slots[i]);
-                if (!st.isEmpty() && st.isDamageableItem()) {
-                    int pct = (int) (((st.getMaxDamage() - st.getDamageValue()) * 100.0) / Math.max(1, st.getMaxDamage()));
-                    parts.add(labels[i] + ":" + pct + "%");
+            List<ItemStack> equipped = new ArrayList<>();
+            for (EquipmentSlot slot : slots) {
+                ItemStack st = client.player.getItemBySlot(slot);
+                if (!st.isEmpty()) {
+                    equipped.add(st);
                 }
             }
-            String txt = parts.isEmpty() ? "ARMOR: Brak" : "ARMOR: " + String.join(" ", parts);
-            drawScaledTextWidget(ctx, font, "armor", "Armor %", new String[]{"hudArmor"}, 8, 259, txt, bgColor, accentFull, 0xFFE2E8F0);
-        }
 
+            if (equipped.isEmpty()) {
+                drawScaledTextWidget(ctx, font, "armor", "Armor %", new String[]{"hudArmor"}, 8, 259, "ARMOR: Brak", bgColor, accentFull, 0xFFE2E8F0);
+            } else {
+                int x = ConfigManager.getWidgetX("armor", 8);
+                int y = ConfigManager.getWidgetY("armor", 259);
+                float scale = ConfigManager.getWidgetScale("armor");
+
+                int totalW = 6;
+                for (ItemStack st : equipped) {
+                    String pctTxt = st.isDamageableItem()
+                            ? ((int) (((st.getMaxDamage() - st.getDamageValue()) * 100.0) / Math.max(1, st.getMaxDamage()))) + "%"
+                            : "";
+                    totalW += 18 + (pctTxt.isEmpty() ? 4 : font.width(pctTxt) + 6);
+                }
+                int baseH = 20;
+
+                ctx.pose().pushMatrix();
+                ctx.pose().translate(x, y);
+                ctx.pose().scale(scale, scale);
+
+                ctx.fill(0, 0, totalW, baseH, bgColor);
+                ctx.fill(0, 0, 2, baseH, accentFull);
+
+                int curX = 5;
+                for (ItemStack st : equipped) {
+                    ctx.renderItem(st, curX, 2);
+                    curX += 18;
+                    if (st.isDamageableItem()) {
+                        int pct = (int) (((st.getMaxDamage() - st.getDamageValue()) * 100.0) / Math.max(1, st.getMaxDamage()));
+                        int col = pct > 50 ? 0xFF06D6A0 : (pct > 20 ? 0xFFFFD166 : 0xFFFF4D6D);
+                        String pctTxt = pct + "%";
+                        ctx.drawString(font, pctTxt, curX, 6, col, true);
+                        curX += font.width(pctTxt) + 6;
+                    } else {
+                        curX += 4;
+                    }
+                }
+                ctx.pose().popMatrix();
+
+                lastBoxes.put("armor", new WidgetBox("armor", "Armor %", new String[]{"hudArmor"},
+                        x, y, Math.round(totalW * scale), Math.round(baseH * scale)));
+            }
+            
         // 10. Keystrokes
         if (ConfigManager.getBool("hudKeystrokes", true)) {
             int x = ConfigManager.getWidgetX("keys", 8);
