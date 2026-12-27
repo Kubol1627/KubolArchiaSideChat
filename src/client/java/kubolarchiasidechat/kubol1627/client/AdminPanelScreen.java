@@ -18,7 +18,7 @@ import java.util.List;
 public class AdminPanelScreen extends Screen {
     private static class MhItem {
         final String label;
-        final String bindId; // np. "cmd:pety" albo "toggle:hudFps" albo null
+        final String bindId;
         final Boolean state;
         final Runnable action;
 
@@ -56,7 +56,6 @@ public class AdminPanelScreen extends Screen {
     private String waitingForBindId = null;
     private long waitKeyStart = 0L;
 
-    // Popup po kliknięciu PPM (Add Keybind / Remove Keybind)
     private String ctxBindId = null;
     private String ctxLabel = null;
     private int ctxX = 0, ctxY = 0;
@@ -222,6 +221,7 @@ public class AdminPanelScreen extends Screen {
         wUtil.items.add(tItem("Chat Mentions", "utilChatMentions", true));
         wUtil.items.add(tItem("Border Flash", "utilBorderFlash", true));
         wUtil.items.add(tItem("AutoGG", "utilAutoGG", false));
+        wUtil.items.add(tItem("Lag Detector (TPS)", "utilLagDetector", true));
         wUtil.items.add(new MhItem("Send Coords", null, null, () -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
@@ -383,7 +383,6 @@ public class AdminPanelScreen extends Screen {
             draggingWin.y = Math.max(2, Math.min(this.height - 40, mouseY - dragOffY));
         }
 
-        // Najpierw sprawdzamy kliknięcie w popup PPM (jeśli otwarty)
         boolean popupHandled = false;
         if (ctxBindId != null && lmbClicked) {
             int popW = 86;
@@ -456,7 +455,6 @@ public class AdminPanelScreen extends Screen {
                 int txtCol = isOn ? accent : (hRow ? 0xFFFFFF : 0xD2D6E6);
                 ctx.drawString(this.font, item.label, wx + 6, ry + 2, withAlpha(txtCol, ease), false);
 
-                // Wyświetlanie przypisanego klawisza po prawej stronie wiersza
                 if (item.bindId != null) {
                     String badge = null;
                     if (item.bindId.equals(waitingForBindId)) {
@@ -485,7 +483,6 @@ public class AdminPanelScreen extends Screen {
             }
         }
 
-        // Rysowanie popupu PPM nad wszystkimi oknami
         if (ctxBindId != null) {
             int popW = 86;
             boolean hasBind = ConfigManager.getKeybind(ctxBindId) > 0;
