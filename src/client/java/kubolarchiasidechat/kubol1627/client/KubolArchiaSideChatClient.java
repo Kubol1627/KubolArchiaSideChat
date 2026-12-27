@@ -40,12 +40,17 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
             }
             menuKeyDown = menuPressed;
 
-            // Obsługa makr / keybindów (jak w Feather Client!)
+            // Obsługa makr / keybindów (z bezpiecznikiem na typy!)
             if (client.player != null && client.screen == null) {
                 JsonObject kbs = ConfigManager.getKeybinds();
                 for (Map.Entry<String, JsonElement> entry : kbs.entrySet()) {
-                    int code = entry.getValue().getAsInt();
+                    JsonElement val = entry.getValue();
+                    if (val == null || !val.isJsonPrimitive() || !val.getAsJsonPrimitive().isNumber()) {
+                        continue;
+                    }
+                    int code = val.getAsInt();
                     if (code <= 0) continue;
+
                     boolean down = GLFW.glfwGetKey(window, code) == GLFW.GLFW_PRESS;
                     boolean wasDown = macroKeyStates.getOrDefault(code, false);
 
