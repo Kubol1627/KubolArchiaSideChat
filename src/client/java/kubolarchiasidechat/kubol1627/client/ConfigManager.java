@@ -55,6 +55,7 @@ public class ConfigManager {
                 "ytApiKey": "",
                 "ytVideoId": ""
               },
+              "keybinds": {},
               "profiles": {
                 "kubolarchia": {
                   "hud": {
@@ -115,6 +116,31 @@ public class ConfigManager {
             root.add("global", new JsonObject());
         }
         return root.getAsJsonObject("global");
+    }
+
+    public static JsonObject getKeybinds() {
+        if (!root.has("keybinds") || !root.get("keybinds").isJsonObject()) {
+            root.add("keybinds", new JsonObject());
+        }
+        return root.getAsJsonObject("keybinds");
+    }
+
+    public static int getKeybind(String actionId) {
+        if (actionId == null) return -1;
+        JsonObject kb = getKeybinds();
+        return kb.has(actionId) ? kb.get(actionId).getAsInt() : -1;
+    }
+
+    public static void setKeybind(String actionId, int keyCode) {
+        if (actionId == null) return;
+        getKeybinds().addProperty(actionId, keyCode);
+        save();
+    }
+
+    public static void removeKeybind(String actionId) {
+        if (actionId == null) return;
+        getKeybinds().remove(actionId);
+        save();
     }
 
     public static boolean getBool(String key, boolean def) {
@@ -178,14 +204,14 @@ public class ConfigManager {
         if (keyCode == GLFW.GLFW_KEY_RIGHT_ALT) return "RALT";
         if (keyCode == GLFW.GLFW_KEY_LEFT_ALT) return "LALT";
         if (keyCode == GLFW.GLFW_KEY_TAB) return "TAB";
-        if (keyCode == GLFW.GLFW_KEY_INSERT) return "INSERT";
+        if (keyCode == GLFW.GLFW_KEY_INSERT) return "INS";
         if (keyCode == GLFW.GLFW_KEY_HOME) return "HOME";
-        if (keyCode == GLFW.GLFW_KEY_DELETE) return "DELETE";
+        if (keyCode == GLFW.GLFW_KEY_DELETE) return "DEL";
         if (keyCode >= GLFW.GLFW_KEY_F1 && keyCode <= GLFW.GLFW_KEY_F12) {
             return "F" + (keyCode - GLFW.GLFW_KEY_F1 + 1);
         }
         String name = GLFW.glfwGetKeyName(keyCode, 0);
-        return name != null ? name.toUpperCase() : ("KEY_" + keyCode);
+        return name != null ? name.toUpperCase() : ("K" + keyCode);
     }
 
     public static boolean isEnabled() { return getBool("enabled", true); }
