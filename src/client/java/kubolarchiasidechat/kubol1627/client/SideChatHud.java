@@ -19,8 +19,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 public class SideChatHud {
@@ -38,7 +40,23 @@ public class SideChatHud {
         }
     }
 
+    public static class WidgetBox {
+        public final String id;
+        public final String name;
+        public final int x, y, w, h;
+
+        WidgetBox(String id, String name, int x, int y, int w, int h) {
+            this.id = id;
+            this.name = name;
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+        }
+    }
+
     private static final List<Card> cards = new ArrayList<>();
+    private static final Map<String, WidgetBox> lastBoxes = new HashMap<>();
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final long SESSION_START = System.currentTimeMillis();
 
@@ -48,8 +66,12 @@ public class SideChatHud {
     private static boolean prevRmb = false;
 
     private static long flashUntil = 0L;
-    private static int flashColor = 0x00F5D4;
+    private static int flashColor = 0xB84DFF;
     private static long lastAutoGg = 0L;
+
+    public static List<WidgetBox> getVisibleWidgets() {
+        return new ArrayList<>(lastBoxes.values());
+    }
 
     public static void triggerFlash(int rgb, long durationMs) {
         if (!ConfigManager.getBool("utilBorderFlash", true)) return;
@@ -63,7 +85,6 @@ public class SideChatHud {
 
         Minecraft mc = Minecraft.getInstance();
 
-        // AutoGG po pojedynku / evencie
         if (ConfigManager.getBool("utilAutoGG", false) && mc.player != null) {
             String low = raw.toLowerCase();
             if ((low.contains("[duel]") && low.contains("wygrał")) || (low.contains("[event]") && low.contains("wygrał"))) {
@@ -75,7 +96,6 @@ public class SideChatHud {
             }
         }
 
-        // Chat Mentions (ktoś napisał Twój nick)
         if (ConfigManager.getBool("utilChatMentions", true) && mc.player != null) {
             String myName = mc.player.getName().getString().toLowerCase();
             if (raw.toLowerCase().contains(myName) && !raw.toLowerCase().startsWith(myName + ":")) {
@@ -211,6 +231,7 @@ public class SideChatHud {
 
         long now = System.currentTimeMillis();
         updateCps(now);
+        lastBoxes.clear();
 
         Font font = client.font;
         int screenW = client.getWindow().getGuiScaledWidth();
@@ -218,10 +239,9 @@ public class SideChatHud {
         int accentRgb = ConfigManager.getThemeAccentRgb();
         int accentFull = 0xFF000000 | accentRgb;
         int alphaBg = Math.max(80, Math.min(245, (int) (ConfigManager.getOpacityPercent() * 2.55f)));
-        int bgColor = (alphaBg << 24) | 0x0B0F1E;
+        int bgColor = (alphaBg << 24) | 0x12121A;
         boolean streamerMode = ConfigManager.getBool("utilStreamerMode", false);
 
-        // --- BORDER FLASH EFFECT ---
         if (now < flashUntil) {
             float f = (flashUntil - now) / 900.0f;
             int a = Math.max(0, Math.min(180, (int) (f * 180)));
@@ -232,15 +252,16 @@ public class SideChatHud {
             ctx.fill(screenW - 3, 0, screenW, screenH, col);
         }
 
-// --- LUNAR / FEATHER HUD WIDGETS ---
-        int wx = ConfigManager.getInt("hudX", 8);
-        int wy = ConfigManager.getInt("hudY", 125);
-
+        // 1. Watermark
         if (ConfigManager.getBool("hudWatermark", true)) {
             String wm = streamerMode ? "KUBOLARCHIA [LIVE]" : "KUBOLARCHIA CLIENT";
-            wy = drawWidget(ctx, font, wx, wy, wm, bgColor, accentFull, accentFull);
+            int x = ConfigManager.getWidgetX("wm", 8);
+            int y = ConfigManager.getWidgetY("wm", 120);
+            int w = drawWidget(ctx, font, x, y, wm, bgColor, accentFull, accentFull);
+            lastBoxes.put("wm", new WidgetBox("wm", "Watermark", x, y, w, 15));
         }
 
+        // 2. FPS / CPS / Ping
         List<String> row1 = new ArrayList<>();
         if (ConfigManager.getBool("hudFps", true)) row1.add("FPS: " + client.getFps());
         if (ConfigManager.getBool("hudCps", true)) row1.add("CPS: " + lmbClicks.size() + " | " + rmbClicks.size());
@@ -249,16 +270,18 @@ public class SideChatHud {
             row1.add("PING: " + (pi != null ? pi.getLatency() : 0) + "ms");
         }
         if (!row1.isEmpty()) {
-            wy = drawWidget(ctx, font, wx, wy, String.join("  |  ", row1), bgColor, accentFull, 0xFFF5F7FF);
+            int x = ConfigManager.getWidgetX("stats", 8);
+            int y = ConfigManager.getWidgetY("stats", 138);
+            int w = drawWidget(ctx, font, x, y, String.join("  |  ", row1), bgColor, accentFull, 0xFFF5F7FF);
+            lastBoxes.put("stats", new WidgetBox("stats", "FPS/CPS/Ping", x, y, w, 15));
         }
 
+        // 3. Online / Clock / Session / BPS
         List<String> row2 = new ArrayList<>();
         if (ConfigManager.getBool("hudOnline", false) && client.getConnection() != null) {
             row2.add("ONLINE: " + client.getConnection().getOnlinePlayers().size());
         }
-        if (ConfigManager.getBool("hudClock", false)) {
-            row2.add(LocalTime.now().format(TIME_FMT));
-        }
+        if (ConfigManager.getBool("hudClock", false)) row2.add(LocalTime.now().format(TIME_FMT));
         if (ConfigManager.getBool("hudSessionTime", false)) {
             long sec = (now - SESSION_START) / 1000L;
             row2.add(String.format("SESJA: %02d:%02d", sec / 60, sec % 60));
@@ -268,33 +291,54 @@ public class SideChatHud {
             row2.add(String.format("BPS: %.1f", bps));
         }
         if (!row2.isEmpty()) {
-            wy = drawWidget(ctx, font, wx, wy, String.join("  |  ", row2), bgColor, accentFull, 0xFFE2E8F0);
+            int x = ConfigManager.getWidgetX("extra", 8);
+            int y = ConfigManager.getWidgetY("extra", 156);
+            int w = drawWidget(ctx, font, x, y, String.join("  |  ", row2), bgColor, accentFull, 0xFFE2E8F0);
+            lastBoxes.put("extra", new WidgetBox("extra", "Online/Zegar/BPS", x, y, w, 15));
         }
 
+        // 4. Coords
         if (ConfigManager.getBool("hudCoords", true)) {
             String coords = streamerMode
-                    ? "XYZ: [UKRYTE — STREAMER MODE]"
+                    ? "XYZ: [UKRYTE]"
                     : String.format("XYZ: %d, %d, %d  [%s]",
                     (int) Math.floor(client.player.getX()),
                     (int) Math.floor(client.player.getY()),
                     (int) Math.floor(client.player.getZ()),
                     getFacing(client.player.getYRot()));
-            wy = drawWidget(ctx, font, wx, wy, coords, bgColor, accentFull, 0xFFE2E8F0);
+            int x = ConfigManager.getWidgetX("coords", 8);
+            int y = ConfigManager.getWidgetY("coords", 174);
+            int w = drawWidget(ctx, font, x, y, coords, bgColor, accentFull, 0xFFE2E8F0);
+            lastBoxes.put("coords", new WidgetBox("coords", "Kordy XYZ", x, y, w, 15));
         }
 
+        // 5. Durability
         if (ConfigManager.getBool("hudItemDurability", true)) {
             ItemStack hand = client.player.getMainHandItem();
-            if (!hand.isEmpty() && hand.isDamageableItem()) {
-                int max = hand.getMaxDamage();
-                int left = max - hand.getDamageValue();
-                int pct = max > 0 ? (int) ((left * 100.0) / max) : 100;
-                int durCol = pct > 50 ? 0xFF06D6A0 : (pct > 20 ? 0xFFFFD166 : 0xFFFF4D6D);
-                wy = drawWidget(ctx, font, wx, wy, hand.getHoverName().getString() + " (" + pct + "%)", bgColor, durCol, 0xFFF5F7FF);
+            boolean inEditor = client.screen instanceof HudEditorScreen;
+            if ((!hand.isEmpty() && hand.isDamageableItem()) || inEditor) {
+                int x = ConfigManager.getWidgetX("dur", 8);
+                int y = ConfigManager.getWidgetY("dur", 192);
+                String txt = "Item (100%)";
+                int durCol = 0xFF06D6A0;
+                if (!hand.isEmpty() && hand.isDamageableItem()) {
+                    int max = hand.getMaxDamage();
+                    int left = max - hand.getDamageValue();
+                    int pct = max > 0 ? (int) ((left * 100.0) / max) : 100;
+                    durCol = pct > 50 ? 0xFF06D6A0 : (pct > 20 ? 0xFFFFD166 : 0xFFFF4D6D);
+                    txt = hand.getHoverName().getString() + " (" + pct + "%)";
+                }
+                int w = drawWidget(ctx, font, x, y, txt, bgColor, durCol, 0xFFF5F7FF);
+                lastBoxes.put("dur", new WidgetBox("dur", "Wytrzymałość", x, y, w, 15));
             }
         }
 
-        if (ConfigManager.getBool("hudKeystrokes", false)) {
-            renderKeystrokes(ctx, font, wx, wy + 2, bgColor, accentFull);
+        // 6. Keystrokes
+        if (ConfigManager.getBool("hudKeystrokes", true)) {
+            int x = ConfigManager.getWidgetX("keys", 8);
+            int y = ConfigManager.getWidgetY("keys", 212);
+            renderKeystrokes(ctx, font, x, y, bgColor, accentFull);
+            lastBoxes.put("keys", new WidgetBox("keys", "Keystrokes", x, y, 58, 68));
         }
 
         // --- SIDECHAT CARDS ---
@@ -353,10 +397,10 @@ public class SideChatHud {
 
     private static int drawWidget(GuiGraphics ctx, Font font, int x, int y, String text, int bg, int accent, int textCol) {
         int w = font.width(text) + 12;
-        ctx.fill(x, y, x + w, y + 14, bg);
-        ctx.fill(x, y, x + 2, y + 14, accent);
-        ctx.drawString(font, text, x + 6, y + 3, textCol, true);
-        return y + 17;
+        ctx.fill(x, y, x + w, y + 15, bg);
+        ctx.fill(x, y, x + 2, y + 15, accent);
+        ctx.drawString(font, text, x + 6, y + 4, textCol, true);
+        return w;
     }
 
     private static void renderKeystrokes(GuiGraphics ctx, Font font, int x, int y, int bg, int accent) {
@@ -374,8 +418,8 @@ public class SideChatHud {
         drawKey(ctx, font, x, y + (s + g) * 2, fullW, 12, "SPACE", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS, bg, accent);
 
         int halfW = (fullW - g) / 2;
-        drawKey(ctx, font, x, y + (s + g) * 2 + 14, halfW, 14, "LMB " + lmbClicks.size(), GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS, bg, accent);
-        drawKey(ctx, font, x + halfW + g, y + (s + g) * 2 + 14, halfW, 14, "RMB " + rmbClicks.size(), GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x, y + (s + g) * 2 + 14, halfW, 14, "LMB", GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x + halfW + g, y + (s + g) * 2 + 14, halfW, 14, "RMB", GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS, bg, accent);
     }
 
     private static void drawKey(GuiGraphics ctx, Font font, int x, int y, int w, int h, String label, boolean down, int bg, int accent) {
