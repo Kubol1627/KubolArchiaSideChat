@@ -32,12 +32,6 @@ public class ConfigManager {
                 "showProgressBar": true,
                 "soundPitch": 125,
                 "menuKey": 344,
-                "w_wm_x": 8, "w_wm_y": 120,
-                "w_stats_x": 8, "w_stats_y": 138,
-                "w_extra_x": 8, "w_extra_y": 156,
-                "w_coords_x": 8, "w_coords_y": 174,
-                "w_dur_x": 8, "w_dur_y": 192,
-                "w_keys_x": 8, "w_keys_y": 212,
                 "hudWatermark": true,
                 "hudFps": true,
                 "hudCps": true,
@@ -49,6 +43,10 @@ public class ConfigManager {
                 "hudItemDurability": true,
                 "hudSessionTime": false,
                 "hudKeystrokes": true,
+                "hudBiome": false,
+                "hudRam": false,
+                "hudServerIp": false,
+                "hudArmor": false,
                 "utilStreamerMode": false,
                 "utilChatMentions": true,
                 "utilBorderFlash": true,
@@ -139,6 +137,19 @@ public class ConfigManager {
         save();
     }
 
+    public static float getWidgetScale(String id) {
+        JsonObject g = getGlobal();
+        String k = "w_" + id + "_s";
+        return g.has(k) ? Math.max(0.5f, Math.min(2.0f, g.get(k).getAsFloat())) : 1.0f;
+    }
+
+    public static void changeWidgetScale(String id, float delta) {
+        float cur = getWidgetScale(id);
+        float next = Math.round(Math.max(0.5f, Math.min(2.0f, cur + delta)) * 10.0f) / 10.0f;
+        getGlobal().addProperty("w_" + id + "_s", next);
+        save();
+    }
+
     public static void setWidgetPos(String id, int x, int y) {
         JsonObject g = getGlobal();
         g.addProperty("w_" + id + "_x", x);
@@ -149,12 +160,13 @@ public class ConfigManager {
     public static int getWidgetY(String id, int def) { return getInt("w_" + id + "_y", def); }
 
     public static void resetWidgetPositions() {
-        setWidgetPos("wm", 8, 120);
-        setWidgetPos("stats", 8, 138);
-        setWidgetPos("extra", 8, 156);
-        setWidgetPos("coords", 8, 174);
-        setWidgetPos("dur", 8, 192);
-        setWidgetPos("keys", 8, 212);
+        String[] ids = {"wm", "stats", "extra", "coords", "dur", "keys", "biome", "ram", "ip", "armor"};
+        int y = 115;
+        for (String id : ids) {
+            setWidgetPos(id, 8, y);
+            getGlobal().addProperty("w_" + id + "_s", 1.0f);
+            y += id.equals("keys") ? 72 : 18;
+        }
         save();
     }
 
@@ -211,7 +223,7 @@ public class ConfigManager {
         if ("GOLD".equalsIgnoreCase(t)) return 0xFFD166;
         if ("NEON_PINK".equalsIgnoreCase(t)) return 0xFF2A85;
         if ("OCEAN".equalsIgnoreCase(t)) return 0x3A86FF;
-        return 0xB84DFF; // MEGAHACK purple
+        return 0xB84DFF;
     }
 
     public static int getOpacityPercent() { return getInt("opacity", 88); }
