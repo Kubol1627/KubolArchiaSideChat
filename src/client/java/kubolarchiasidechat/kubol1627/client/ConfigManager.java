@@ -26,14 +26,18 @@ public class ConfigManager {
                 "enabled": true,
                 "soundsEnabled": true,
                 "kubolAutoFilters": true,
-                "theme": "CYAN",
-                "opacity": 85,
+                "theme": "MEGAHACK",
+                "opacity": 88,
                 "maxCards": 7,
                 "showProgressBar": true,
                 "soundPitch": 125,
                 "menuKey": 344,
-                "hudX": 8,
-                "hudY": 125,
+                "w_wm_x": 8, "w_wm_y": 120,
+                "w_stats_x": 8, "w_stats_y": 138,
+                "w_extra_x": 8, "w_extra_y": 156,
+                "w_coords_x": 8, "w_coords_y": 174,
+                "w_dur_x": 8, "w_dur_y": 192,
+                "w_keys_x": 8, "w_keys_y": 212,
                 "hudWatermark": true,
                 "hudFps": true,
                 "hudCps": true,
@@ -44,7 +48,7 @@ public class ConfigManager {
                 "hudBps": false,
                 "hudItemDurability": true,
                 "hudSessionTime": false,
-                "hudKeystrokes": false,
+                "hudKeystrokes": true,
                 "utilStreamerMode": false,
                 "utilChatMentions": true,
                 "utilBorderFlash": true,
@@ -135,6 +139,25 @@ public class ConfigManager {
         save();
     }
 
+    public static void setWidgetPos(String id, int x, int y) {
+        JsonObject g = getGlobal();
+        g.addProperty("w_" + id + "_x", x);
+        g.addProperty("w_" + id + "_y", y);
+    }
+
+    public static int getWidgetX(String id, int def) { return getInt("w_" + id + "_x", def); }
+    public static int getWidgetY(String id, int def) { return getInt("w_" + id + "_y", def); }
+
+    public static void resetWidgetPositions() {
+        setWidgetPos("wm", 8, 120);
+        setWidgetPos("stats", 8, 138);
+        setWidgetPos("extra", 8, 156);
+        setWidgetPos("coords", 8, 174);
+        setWidgetPos("dur", 8, 192);
+        setWidgetPos("keys", 8, 212);
+        save();
+    }
+
     public static String getKeyName(int keyCode) {
         if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) return "RSHIFT";
         if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT) return "LSHIFT";
@@ -154,18 +177,16 @@ public class ConfigManager {
     }
 
     public static boolean isEnabled() { return getBool("enabled", true); }
-    public static void setEnabled(boolean val) { setBool("enabled", val); }
     public static boolean isSoundsEnabled() { return getBool("soundsEnabled", true); }
-    public static void setSoundsEnabled(boolean val) { setBool("soundsEnabled", val); }
     public static boolean isKubolAutoFilters() { return getBool("kubolAutoFilters", true); }
 
     public static String getTheme() {
         JsonObject g = getGlobal();
-        return g.has("theme") ? g.get("theme").getAsString() : "CYAN";
+        return g.has("theme") ? g.get("theme").getAsString() : "MEGAHACK";
     }
 
     public static void cycleTheme() {
-        String[] themes = {"CYAN", "PURPLE", "CRIMSON", "MATRIX", "GOLD", "NEON_PINK", "OCEAN", "RGB"};
+        String[] themes = {"MEGAHACK", "CYAN", "CRIMSON", "MATRIX", "GOLD", "NEON_PINK", "OCEAN", "RGB"};
         String cur = getTheme();
         int idx = 0;
         for (int i = 0; i < themes.length; i++) {
@@ -182,18 +203,18 @@ public class ConfigManager {
         String t = getTheme();
         if ("RGB".equalsIgnoreCase(t)) {
             float hue = (System.currentTimeMillis() % 3500L) / 3500.0f;
-            return Color.HSBtoRGB(hue, 0.88f, 1.0f) & 0x00FFFFFF;
+            return Color.HSBtoRGB(hue, 0.85f, 1.0f) & 0x00FFFFFF;
         }
-        if ("PURPLE".equalsIgnoreCase(t)) return 0xC77DFF;
+        if ("CYAN".equalsIgnoreCase(t)) return 0x00F5D4;
         if ("CRIMSON".equalsIgnoreCase(t)) return 0xFF4D6D;
         if ("MATRIX".equalsIgnoreCase(t)) return 0x06D6A0;
         if ("GOLD".equalsIgnoreCase(t)) return 0xFFD166;
         if ("NEON_PINK".equalsIgnoreCase(t)) return 0xFF2A85;
         if ("OCEAN".equalsIgnoreCase(t)) return 0x3A86FF;
-        return 0x00F5D4;
+        return 0xB84DFF; // MEGAHACK purple
     }
 
-    public static int getOpacityPercent() { return getInt("opacity", 85); }
+    public static int getOpacityPercent() { return getInt("opacity", 88); }
 
     public static void cycleOpacity() {
         int cur = getOpacityPercent();
