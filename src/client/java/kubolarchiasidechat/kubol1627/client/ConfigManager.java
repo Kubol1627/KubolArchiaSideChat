@@ -2,6 +2,7 @@ package kubolarchiasidechat.kubol1627.client;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
@@ -26,6 +27,24 @@ public class ConfigManager {
                 "kubolAutoFilters": true,
                 "theme": "CYAN",
                 "opacity": 85,
+                "maxCards": 7,
+                "showProgressBar": true,
+                "soundPitch": 125,
+                "hudWatermark": true,
+                "hudFps": true,
+                "hudCps": true,
+                "hudCoords": true,
+                "hudPing": true,
+                "hudClock": false,
+                "hudOnline": false,
+                "hudBps": false,
+                "hudItemDurability": true,
+                "hudSessionTime": false,
+                "hudKeystrokes": false,
+                "utilStreamerMode": false,
+                "utilChatMentions": true,
+                "utilBorderFlash": true,
+                "utilAutoGG": false,
                 "activeProfile": "kubolarchia",
                 "ytApiKey": "",
                 "ytVideoId": ""
@@ -46,7 +65,6 @@ public class ConfigManager {
                   { "type": "contains", "pattern": "[AutoSell]", "colorHex": "#00F5D4", "durationSec": 6, "priority": 10, "hideFromMainChat": true },
                   { "type": "contains", "pattern": "[Sklep]", "colorHex": "#00F5D4", "durationSec": 7, "priority": 15, "hideFromMainChat": false },
                   { "type": "contains", "pattern": "[Skrzynki]", "colorHex": "#FFD166", "durationSec": 8, "priority": 20, "hideFromMainChat": false },
-                  { "type": "contains", "pattern": "[Kasyno]", "colorHex": "#FF9F1C", "durationSec": 8, "priority": 20, "hideFromMainChat": false },
                   { "type": "contains", "pattern": "w walce", "colorHex": "#FF4D6D", "durationSec": 8, "priority": 30, "hideFromMainChat": false }
                 ]
               }
@@ -84,9 +102,7 @@ public class ConfigManager {
         }
     }
 
-    public static JsonObject getRoot() {
-        return root;
-    }
+    public static JsonObject getRoot() { return root; }
 
     public static JsonObject getGlobal() {
         if (!root.has("global") || !root.get("global").isJsonObject()) {
@@ -95,35 +111,31 @@ public class ConfigManager {
         return root.getAsJsonObject("global");
     }
 
-    public static boolean isEnabled() {
+    public static boolean getBool(String key, boolean def) {
         JsonObject g = getGlobal();
-        return !g.has("enabled") || g.get("enabled").getAsBoolean();
+        return g.has(key) ? g.get(key).getAsBoolean() : def;
     }
 
-    public static void setEnabled(boolean val) {
-        getGlobal().addProperty("enabled", val);
+    public static void setBool(String key, boolean val) {
+        getGlobal().addProperty(key, val);
         save();
     }
 
-    public static boolean isSoundsEnabled() {
+    public static int getInt(String key, int def) {
         JsonObject g = getGlobal();
-        return !g.has("soundsEnabled") || g.get("soundsEnabled").getAsBoolean();
+        return g.has(key) ? g.get(key).getAsInt() : def;
     }
 
-    public static void setSoundsEnabled(boolean val) {
-        getGlobal().addProperty("soundsEnabled", val);
+    public static void setInt(String key, int val) {
+        getGlobal().addProperty(key, val);
         save();
     }
 
-    public static boolean isKubolAutoFilters() {
-        JsonObject g = getGlobal();
-        return !g.has("kubolAutoFilters") || g.get("kubolAutoFilters").getAsBoolean();
-    }
-
-    public static void setKubolAutoFilters(boolean val) {
-        getGlobal().addProperty("kubolAutoFilters", val);
-        save();
-    }
+    public static boolean isEnabled() { return getBool("enabled", true); }
+    public static void setEnabled(boolean val) { setBool("enabled", val); }
+    public static boolean isSoundsEnabled() { return getBool("soundsEnabled", true); }
+    public static void setSoundsEnabled(boolean val) { setBool("soundsEnabled", val); }
+    public static boolean isKubolAutoFilters() { return getBool("kubolAutoFilters", true); }
 
     public static String getTheme() {
         JsonObject g = getGlobal();
@@ -131,7 +143,7 @@ public class ConfigManager {
     }
 
     public static void cycleTheme() {
-        String[] themes = {"CYAN", "PURPLE", "CRIMSON", "MATRIX", "RGB"};
+        String[] themes = {"CYAN", "PURPLE", "CRIMSON", "MATRIX", "GOLD", "NEON_PINK", "OCEAN", "RGB"};
         String cur = getTheme();
         int idx = 0;
         for (int i = 0; i < themes.length; i++) {
@@ -147,25 +159,23 @@ public class ConfigManager {
     public static int getThemeAccentRgb() {
         String t = getTheme();
         if ("RGB".equalsIgnoreCase(t)) {
-            float hue = (System.currentTimeMillis() % 4000L) / 4000.0f;
-            return Color.HSBtoRGB(hue, 0.85f, 1.0f) & 0x00FFFFFF;
+            float hue = (System.currentTimeMillis() % 3500L) / 3500.0f;
+            return Color.HSBtoRGB(hue, 0.88f, 1.0f) & 0x00FFFFFF;
         }
         if ("PURPLE".equalsIgnoreCase(t)) return 0xC77DFF;
         if ("CRIMSON".equalsIgnoreCase(t)) return 0xFF4D6D;
         if ("MATRIX".equalsIgnoreCase(t)) return 0x06D6A0;
+        if ("GOLD".equalsIgnoreCase(t)) return 0xFFD166;
+        if ("NEON_PINK".equalsIgnoreCase(t)) return 0xFF2A85;
+        if ("OCEAN".equalsIgnoreCase(t)) return 0x3A86FF;
         return 0x00F5D4;
     }
 
-    public static int getOpacityPercent() {
-        JsonObject g = getGlobal();
-        return g.has("opacity") ? g.get("opacity").getAsInt() : 85;
-    }
+    public static int getOpacityPercent() { return getInt("opacity", 85); }
 
     public static void cycleOpacity() {
         int cur = getOpacityPercent();
-        int next = cur >= 95 ? 55 : cur + 10;
-        getGlobal().addProperty("opacity", next);
-        save();
+        setInt("opacity", cur >= 95 ? 45 : cur + 10);
     }
 
     public static String getYtApiKey() {
@@ -185,12 +195,13 @@ public class ConfigManager {
         save();
     }
 
-    public static JsonObject getActiveProfile() {
-        String active = "kubolarchia";
+    public static String getActiveProfileName() {
         JsonObject g = getGlobal();
-        if (g.has("activeProfile")) {
-            active = g.get("activeProfile").getAsString();
-        }
+        return g.has("activeProfile") ? g.get("activeProfile").getAsString() : "kubolarchia";
+    }
+
+    public static JsonObject getActiveProfile() {
+        String active = getActiveProfileName();
         if (!root.has("profiles") || !root.get("profiles").isJsonObject()) {
             root.add("profiles", new JsonObject());
         }
@@ -207,6 +218,38 @@ public class ConfigManager {
             profile.add("hud", new JsonObject());
         }
         return profile.getAsJsonObject("hud");
+    }
+
+    public static JsonArray getFiltersArray() {
+        String active = getActiveProfileName();
+        if (!root.has("filters") || !root.get("filters").isJsonObject()) {
+            root.add("filters", new JsonObject());
+        }
+        JsonObject filters = root.getAsJsonObject("filters");
+        if (!filters.has(active) || !filters.get(active).isJsonArray()) {
+            filters.add(active, new JsonArray());
+        }
+        return filters.getAsJsonArray(active);
+    }
+
+    public static void addFilter(String pattern, String colorHex, boolean hideFromMainChat) {
+        JsonObject rule = new JsonObject();
+        rule.addProperty("type", "contains");
+        rule.addProperty("pattern", pattern);
+        rule.addProperty("colorHex", colorHex);
+        rule.addProperty("durationSec", 8);
+        rule.addProperty("priority", 50);
+        rule.addProperty("hideFromMainChat", hideFromMainChat);
+        getFiltersArray().add(rule);
+        save();
+    }
+
+    public static void removeFilter(int index) {
+        JsonArray arr = getFiltersArray();
+        if (index >= 0 && index < arr.size()) {
+            arr.remove(index);
+            save();
+        }
     }
 
     public static int parseHexColor(String hex, int fallback) {
