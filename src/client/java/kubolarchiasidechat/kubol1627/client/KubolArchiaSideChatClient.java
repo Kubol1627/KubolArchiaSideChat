@@ -1,13 +1,20 @@
 package kubolarchiasidechat.kubol1627.client;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class KubolArchiaSideChatClient implements ClientModInitializer {
-    private static boolean rightShiftDown = false;
+    private static boolean menuKeyDown = false;
+    private static final Map<Integer, Boolean> macroKeyStates = new HashMap<>();
 
     @Override
     public void onInitializeClient() {
@@ -24,13 +31,42 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
             long window = GLFW.glfwGetCurrentContext();
             if (window == 0L) return;
 
-            boolean pressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
-            if (pressed && !rightShiftDown) {
+            int menuKey = ConfigManager.getInt("menuKey", GLFW.GLFW_KEY_RIGHT_SHIFT);
+            boolean menuPressed = GLFW.glfwGetKey(window, menuKey) == GLFW.GLFW_PRESS;
+            if (menuPressed && !menuKeyDown) {
                 if (client.player != null && client.screen == null) {
                     client.setScreen(new AdminPanelScreen());
                 }
             }
-            rightShiftDown = pressed;
+            menuKeyDown = menuPressed;
+
+            // Obsługa makr / keybindów (jak w Feather Client!)
+            if (client.player != null && client.screen == null) {
+                JsonObject kbs = ConfigManager.getKeybinds();
+                for (Map.Entry<String, JsonElement> entry : kbs.entrySet()) {
+                    int code = entry.getValue().getAsInt();
+                    if (code <= 0) continue;
+                    boolean down = GLFW.glfwGetKey(window, code) == GLFW.GLFW_PRESS;
+                    boolean wasDown = macroKeyStates.getOrDefault(code, false);
+
+                    if (down && !wasDown) {
+                        String id = entry.getKey();
+                        if (id.startsWith("cmd:")) {
+                            client.player.connection.sendCommand(id.substring(4));
+                        } else if (id.startsWith("toggle:")) {
+                            String cfgKey = id.substring(7);
+                            boolean next = !ConfigManager.getBool(cfgKey, false);
+                            ConfigManager.setBool(cfgKey, next);
+                            SideChatHud.addCard(
+                                    Component.literal("§d[Macro] §f" + cfgKey + ": " + (next ? "§aON" : "§cOFF")),
+                                    next ? 0xFF06D6A0 : 0xFFFF4D6D,
+                                    3000L
+                            );
+                        }
+                    }
+                    macroKeyStates.put(code, down);
+                }
+            }
         });
     }
 }
