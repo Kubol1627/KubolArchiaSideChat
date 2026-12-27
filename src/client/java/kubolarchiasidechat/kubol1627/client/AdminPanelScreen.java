@@ -12,12 +12,13 @@ import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class AdminPanelScreen extends Screen {
     private static class MhItem {
         final String label;
-        final Boolean state; // null = akcja, true/false = toggle
+        final Boolean state;
         final Runnable action;
 
         MhItem(String label, Boolean state, Runnable action) {
@@ -97,6 +98,10 @@ public class AdminPanelScreen extends Screen {
         wHud.items.add(tItem("Kordy XYZ", "hudCoords", true));
         wHud.items.add(tItem("Item Durability", "hudItemDurability", true));
         wHud.items.add(tItem("Keystrokes", "hudKeystrokes", true));
+        wHud.items.add(tItem("Biome Display", "hudBiome", false));
+        wHud.items.add(tItem("RAM Usage %", "hudRam", false));
+        wHud.items.add(tItem("Server IP", "hudServerIp", false));
+        wHud.items.add(tItem("Armor %", "hudArmor", false));
         wHud.items.add(tItem("Speedometer BPS", "hudBps", false));
         wHud.items.add(tItem("Clock", "hudClock", false));
         wHud.items.add(tItem("Session Time", "hudSessionTime", false));
@@ -160,7 +165,7 @@ public class AdminPanelScreen extends Screen {
         wPl.items.add(new MhItem("Reset Gracza", null, () -> runWithInput("resetgracza ", "", false)));
         windows.add(wPl);
 
-        // 5. VISUALS & CLIENT
+        // 5. CLIENT PRO
         JsonObject hud = ConfigManager.getHudConfig();
         String pos = hud.has("position") ? hud.get("position").getAsString() : "RIGHT";
         int widthVal = hud.has("maxWidth") ? hud.get("maxWidth").getAsInt() : 240;
@@ -200,7 +205,7 @@ public class AdminPanelScreen extends Screen {
         wVis.items.add(new MhItem("Clear Cards", null, SideChatHud::clearCards));
         windows.add(wVis);
 
-        // 6. UTILITY & FILTERS & YOUTUBE
+        // 6. UTILITY & YT
         MhWindow wUtil = new MhWindow("Utility & YT", 0, 0, winW);
         wUtil.items.add(tItem("Streamer Mode", "utilStreamerMode", false));
         wUtil.items.add(tItem("Chat Mentions", "utilChatMentions", true));
@@ -251,6 +256,7 @@ public class AdminPanelScreen extends Screen {
         }));
         windows.add(wUtil);
 
+        // Inteligentne układanie (Masonry) - zero nachodzenia!
         if (!resetPos && oldPos.size() == windows.size()) {
             for (int i = 0; i < windows.size(); i++) {
                 windows.get(i).x = oldPos.get(i)[0];
@@ -258,11 +264,17 @@ public class AdminPanelScreen extends Screen {
                 windows.get(i).collapsed = oldCol.get(i);
             }
         } else {
-            for (int i = 0; i < windows.size(); i++) {
-                int col = i % cols;
-                int row = i / cols;
-                windows.get(i).x = startX + col * (winW + gap);
-                windows.get(i).y = 10 + row * 125;
+            int[] colY = new int[cols];
+            Arrays.fill(colY, 8);
+            for (MhWindow w : windows) {
+                int bestCol = 0;
+                for (int c = 1; c < cols; c++) {
+                    if (colY[c] < colY[bestCol]) bestCol = c;
+                }
+                w.x = startX + bestCol * (winW + gap);
+                w.y = colY[bestCol];
+                int h = 15 + (w.collapsed ? 0 : w.items.size() * 12 + 4);
+                colY[bestCol] += h + 6;
             }
         }
     }
