@@ -228,3 +228,288 @@ public class SideChatHud {
         if (rot < 225) return "N";
         return "E";
     }
+
+    public static void render(GuiGraphics ctx) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null) return;
+
+        long now = System.currentTimeMillis();
+        updateCps(now);
+        lastBoxes.clear();
+
+        Font font = client.font;
+        int screenW = client.getWindow().getGuiScaledWidth();
+        int screenH = client.getWindow().getGuiScaledHeight();
+        int accentRgb = ConfigManager.getThemeAccentRgb();
+        int accentFull = 0xFF000000 | accentRgb;
+        int alphaBg = Math.max(80, Math.min(245, (int) (ConfigManager.getOpacityPercent() * 2.55f)));
+        int bgColor = (alphaBg << 24) | 0x12121A;
+        boolean streamerMode = ConfigManager.getBool("utilStreamerMode", false);
+
+        if (now < flashUntil) {
+            float f = (flashUntil - now) / 900.0f;
+            int a = Math.max(0, Math.min(180, (int) (f * 180)));
+            int col = (a << 24) | flashColor;
+            ctx.fill(0, 0, screenW, 3, col);
+            ctx.fill(0, screenH - 3, screenW, screenH, col);
+            ctx.fill(0, 0, 3, screenH, col);
+            ctx.fill(screenW - 3, 0, screenW, screenH, col);
+        }
+
+        // 1. Watermark
+        if (ConfigManager.getBool("hudWatermark", true)) {
+            String wm = streamerMode ? "KUBOLARCHIA [LIVE]" : "KUBOLARCHIA CLIENT";
+            drawScaledTextWidget(ctx, font, "wm", "Watermark", new String[]{"hudWatermark"}, 8, 115, wm, bgColor, accentFull, accentFull);
+        }
+
+        // 2. FPS / CPS / Ping
+        List<String> row1 = new ArrayList<>();
+        if (ConfigManager.getBool("hudFps", true)) row1.add("FPS: " + client.getFps());
+        if (ConfigManager.getBool("hudCps", true)) row1.add("CPS: " + lmbClicks.size() + " | " + rmbClicks.size());
+        if (ConfigManager.getBool("hudPing", true) && client.getConnection() != null) {
+            PlayerInfo pi = client.getConnection().getPlayerInfo(client.player.getUUID());
+            row1.add("PING: " + (pi != null ? pi.getLatency() : 0) + "ms");
+        }
+        if (!row1.isEmpty()) {
+            drawScaledTextWidget(ctx, font, "stats", "FPS/CPS/Ping", new String[]{"hudFps", "hudCps", "hudPing"},
+                    8, 133, String.join("  |  ", row1), bgColor, accentFull, 0xFFF5F7FF);
+        }
+
+        // 3. Online / Clock / Session / BPS
+        List<String> row2 = new ArrayList<>();
+        if (ConfigManager.getBool("hudOnline", false) && client.getConnection() != null) {
+            row2.add("ONLINE: " + client.getConnection().getOnlinePlayers().size());
+        }
+        if (ConfigManager.getBool("hudClock", false)) row2.add(LocalTime.now().format(TIME_FMT));
+        if (ConfigManager.getBool("hudSessionTime", false)) {
+            long sec = (now - SESSION_START) / 1000L;
+            row2.add(String.format("SESJA: %02d:%02d", sec / 60, sec % 60));
+        }
+        if (ConfigManager.getBool("hudBps", false)) {
+            double bps = client.player.getDeltaMovement().horizontalDistance() * 20.0;
+            row2.add(String.format("BPS: %.1f", bps));
+        }
+        if (!row2.isEmpty()) {
+            drawScaledTextWidget(ctx, font, "extra", "Online/Zegar/BPS", new String[]{"hudOnline", "hudClock", "hudSessionTime", "hudBps"},
+                    8, 151, String.join("  |  ", row2), bgColor, accentFull, 0xFFE2E8F0);
+        }
+
+        // 4. Coords
+        if (ConfigManager.getBool("hudCoords", true)) {
+            String coords = streamerMode
+                    ? "XYZ: [UKRYTE]"
+                    : String.format("XYZ: %d, %d, %d  [%s]",
+                    (int) Math.floor(client.player.getX()),
+                    (int) Math.floor(client.player.getY()),
+                    (int) Math.floor(client.player.getZ()),
+                    getFacing(client.player.getYRot()));
+            drawScaledTextWidget(ctx, font, "coords", "Kordy XYZ", new String[]{"hudCoords"}, 8, 169, coords, bgColor, accentFull, 0xFFE2E8F0);
+        }
+
+        // 5. Durability
+        if (ConfigManager.getBool("hudItemDurability", true)) {
+            ItemStack hand = client.player.getMainHandItem();
+            boolean inEditor = client.screen instanceof HudEditorScreen;
+            if ((!hand.isEmpty() && hand.isDamageableItem()) || inEditor) {
+                String txt = "Item (100%)";
+                int durCol = 0xFF06D6A0;
+                if (!hand.isEmpty() && hand.isDamageableItem()) {
+                    int max = hand.getMaxDamage();
+                    int left = max - hand.getDamageValue();
+                    int pct = max > 0 ? (int) ((left * 100.0) / max) : 100;
+                    durCol = pct > 50 ? 0xFF06D6A0 : (pct > 20 ? 0xFFFFD166 : 0xFFFF4D6D);
+                    txt = hand.getHoverName().getString() + " (" + pct + "%)";
+                }
+                drawScaledTextWidget(ctx, font, "dur", "Item Durability", new String[]{"hudItemDurability"}, 8, 187, txt, bgColor, durCol, 0xFFF5F7FF);
+            }
+        }
+
+        // 6. Biome
+        if (ConfigManager.getBool("hudBiome", false) && client.level != null) {
+            String biome = client.level.getBiome(client.player.blockPosition())
+                    .unwrapKey().map(k -> k.identifier().getPath()).orElse("unknown");
+            drawScaledTextWidget(ctx, font, "biome", "Biome", new String[]{"hudBiome"}, 8, 205, "BIOME: " + biome, bgColor, accentFull, 0xFFE2E8F0);
+        }
+
+        // 7. RAM %
+        if (ConfigManager.getBool("hudRam", false)) {
+            Runtime rt = Runtime.getRuntime();
+            long used = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
+            long max = rt.maxMemory() / (1024 * 1024);
+            int pct = max > 0 ? (int) ((used * 100) / max) : 0;
+            drawScaledTextWidget(ctx, font, "ram", "RAM %", new String[]{"hudRam"}, 8, 223, "RAM: " + pct + "% (" + used + "MB)", bgColor, accentFull, 0xFFE2E8F0);
+        }
+
+        // 8. Server IP
+        if (ConfigManager.getBool("hudServerIp", false)) {
+            ServerData sd = client.getCurrentServer();
+            String ip = streamerMode ? "[UKRYTE]" : (sd != null ? sd.ip : "Singleplayer");
+            drawScaledTextWidget(ctx, font, "ip", "Server IP", new String[]{"hudServerIp"}, 8, 241, "IP: " + ip, bgColor, accentFull, 0xFFE2E8F0);
+        }
+
+        // 9. Armor % (ikony zbroi + procenty jak w Lunar/Feather)
+        if (ConfigManager.getBool("hudArmor", false)) {
+            EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+            List<ItemStack> equipped = new ArrayList<>();
+            for (EquipmentSlot slot : slots) {
+                ItemStack st = client.player.getItemBySlot(slot);
+                if (!st.isEmpty()) {
+                    equipped.add(st);
+                }
+            }
+
+            if (equipped.isEmpty()) {
+                drawScaledTextWidget(ctx, font, "armor", "Armor %", new String[]{"hudArmor"}, 8, 259, "ARMOR: Brak", bgColor, accentFull, 0xFFE2E8F0);
+            } else {
+                int x = ConfigManager.getWidgetX("armor", 8);
+                int y = ConfigManager.getWidgetY("armor", 259);
+                float scale = ConfigManager.getWidgetScale("armor");
+
+                int totalW = 6;
+                for (ItemStack st : equipped) {
+                    String pctTxt = st.isDamageableItem()
+                            ? ((int) (((st.getMaxDamage() - st.getDamageValue()) * 100.0) / Math.max(1, st.getMaxDamage()))) + "%"
+                            : "";
+                    totalW += 18 + (pctTxt.isEmpty() ? 4 : font.width(pctTxt) + 6);
+                }
+                int baseH = 20;
+
+                ctx.pose().pushMatrix();
+                ctx.pose().translate(x, y);
+                ctx.pose().scale(scale, scale);
+
+                ctx.fill(0, 0, totalW, baseH, bgColor);
+                ctx.fill(0, 0, 2, baseH, accentFull);
+
+                int curX = 5;
+                for (ItemStack st : equipped) {
+                    ctx.renderItem(st, curX, 2);
+                    curX += 18;
+                    if (st.isDamageableItem()) {
+                        int pct = (int) (((st.getMaxDamage() - st.getDamageValue()) * 100.0) / Math.max(1, st.getMaxDamage()));
+                        int col = pct > 50 ? 0xFF06D6A0 : (pct > 20 ? 0xFFFFD166 : 0xFFFF4D6D);
+                        String pctTxt = pct + "%";
+                        ctx.drawString(font, pctTxt, curX, 6, col, true);
+                        curX += font.width(pctTxt) + 6;
+                    } else {
+                        curX += 4;
+                    }
+                }
+                ctx.pose().popMatrix();
+
+                lastBoxes.put("armor", new WidgetBox("armor", "Armor %", new String[]{"hudArmor"},
+                        x, y, Math.round(totalW * scale), Math.round(baseH * scale)));
+            }
+        }
+
+        // 10. Keystrokes
+        if (ConfigManager.getBool("hudKeystrokes", true)) {
+            int x = ConfigManager.getWidgetX("keys", 8);
+            int y = ConfigManager.getWidgetY("keys", 280);
+            float scale = ConfigManager.getWidgetScale("keys");
+            ctx.pose().pushMatrix();
+            ctx.pose().translate(x, y);
+            ctx.pose().scale(scale, scale);
+            renderKeystrokes(ctx, font, 0, 0, bgColor, accentFull);
+            ctx.pose().popMatrix();
+            lastBoxes.put("keys", new WidgetBox("keys", "Keystrokes", new String[]{"hudKeystrokes"},
+                    x, y, Math.round(58 * scale), Math.round(68 * scale)));
+        }
+
+        // --- SIDECHAT CARDS ---
+        if (!ConfigManager.isEnabled() || cards.isEmpty()) return;
+
+        JsonObject hud = ConfigManager.getHudConfig();
+        String pos = hud.has("position") ? hud.get("position").getAsString() : "RIGHT";
+        int offsetX = hud.has("offsetX") ? hud.get("offsetX").getAsInt() : 10;
+        int y = hud.has("offsetY") ? hud.get("offsetY").getAsInt() : 36;
+        int maxWidth = hud.has("maxWidth") ? hud.get("maxWidth").getAsInt() : 240;
+        int gap = hud.has("gap") ? hud.get("gap").getAsInt() : 5;
+        boolean rgbMode = "RGB".equalsIgnoreCase(ConfigManager.getTheme());
+        boolean showBar = ConfigManager.getBool("showProgressBar", true);
+
+        Iterator<Card> it = cards.iterator();
+        while (it.hasNext()) {
+            Card c = it.next();
+            long age = now - c.createdAt;
+            if (age >= c.durationMs) {
+                it.remove();
+                continue;
+            }
+
+            float slide = 1.0f;
+            if (age < 260) {
+                float t = age / 260.0f;
+                slide = 1.0f - (float) Math.pow(1.0f - t, 3);
+            } else if (c.durationMs - age < 200) {
+                slide = (c.durationMs - age) / 200.0f;
+            }
+
+            List<FormattedCharSequence> lines = font.split(c.text, maxWidth - 14);
+            int cardH = Math.max(18, lines.size() * 10 + 8);
+            int baseX = "LEFT".equalsIgnoreCase(pos) ? offsetX : (screenW - maxWidth - offsetX);
+            int shift = (int) ((1.0f - slide) * (maxWidth + 20));
+            int drawX = "LEFT".equalsIgnoreCase(pos) ? baseX - shift : baseX + shift;
+            int cardAccent = rgbMode ? accentFull : c.accentColor;
+
+            ctx.fill(drawX, y, drawX + maxWidth, y + cardH, bgColor);
+            ctx.fill(drawX, y, drawX + 3, y + cardH, cardAccent);
+
+            if (showBar) {
+                float progress = 1.0f - ((float) age / c.durationMs);
+                int barW = (int) (maxWidth * Math.max(0f, progress));
+                ctx.fill(drawX, y + cardH - 2, drawX + barW, y + cardH, cardAccent);
+            }
+
+            int textY = y + 4;
+            for (FormattedCharSequence line : lines) {
+                ctx.drawString(font, line, drawX + 8, textY, 0xFFF5F7FF, true);
+                textY += 10;
+            }
+            y += cardH + gap;
+        }
+    }
+
+    private static void drawScaledTextWidget(GuiGraphics ctx, Font font, String id, String name, String[] toggleKeys,
+                                             int defX, int defY, String text, int bg, int accent, int textCol) {
+        int x = ConfigManager.getWidgetX(id, defX);
+        int y = ConfigManager.getWidgetY(id, defY);
+        float scale = ConfigManager.getWidgetScale(id);
+        int baseW = font.width(text) + 12;
+        int baseH = 15;
+
+        ctx.pose().pushMatrix();
+        ctx.pose().translate(x, y);
+        ctx.pose().scale(scale, scale);
+        ctx.fill(0, 0, baseW, baseH, bg);
+        ctx.fill(0, 0, 2, baseH, accent);
+        ctx.drawString(font, text, 6, 4, textCol, true);
+        ctx.pose().popMatrix();
+
+        lastBoxes.put(id, new WidgetBox(id, name, toggleKeys, x, y, Math.round(baseW * scale), Math.round(baseH * scale)));
+    }
+
+    private static void renderKeystrokes(GuiGraphics ctx, Font font, int x, int y, int bg, int accent) {
+        long win = GLFW.glfwGetCurrentContext();
+        if (win == 0L) return;
+
+        int s = 18;
+        int g = 2;
+        drawKey(ctx, font, x + s + g, y, s, s, "W", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_W) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x, y + s + g, s, s, "A", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_A) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x + s + g, y + s + g, s, s, "S", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_S) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x + (s + g) * 2, y + s + g, s, s, "D", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_D) == GLFW.GLFW_PRESS, bg, accent);
+
+        int fullW = s * 3 + g * 2;
+        drawKey(ctx, font, x, y + (s + g) * 2, fullW, 12, "SPACE", GLFW.glfwGetKey(win, GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS, bg, accent);
+
+        int halfW = (fullW - g) / 2;
+        drawKey(ctx, font, x, y + (s + g) * 2 + 14, halfW, 14, "LMB", GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS, bg, accent);
+        drawKey(ctx, font, x + halfW + g, y + (s + g) * 2 + 14, halfW, 14, "RMB", GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS, bg, accent);
+    }
+
+    private static void drawKey(GuiGraphics ctx, Font font, int x, int y, int w, int h, String label, boolean down, int bg, int accent) {
+        ctx.fill(x, y, x + w, y + h, down ? accent : bg);
+        ctx.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, down ? 0xFF090C18 : 0xFFF5F7FF);
+    }
+}
