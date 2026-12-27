@@ -73,6 +73,11 @@ public class SideChatHud {
     private static int flashColor = 0xB84DFF;
     private static long lastAutoGg = 0L;
 
+    private static long lastTpsTime = 0L;
+    private static long lastGameTime = -1L;
+    private static double currentTps = 20.0;
+    private static long lastLagAlert = 0L;
+
     public static List<WidgetBox> getVisibleWidgets() {
         return new ArrayList<>(lastBoxes.values());
     }
@@ -221,6 +226,35 @@ public class SideChatHud {
         while (!rmbClicks.isEmpty() && now - rmbClicks.peekFirst() > 1000L) rmbClicks.removeFirst();
     }
 
+    private static void updateTps(Minecraft client, long now) {
+        if (client.level == null) {
+            lastGameTime = -1L;
+            currentTps = 20.0;
+            return;
+        }
+        if (lastGameTime == -1L) {
+            lastGameTime = client.level.getGameTime();
+            lastTpsTime = now;
+            return;
+        }
+        if (now - lastTpsTime >= 2000L) {
+            long curGameTime = client.level.getGameTime();
+            long dtTicks = curGameTime - lastGameTime;
+            double dtSec = (now - lastTpsTime) / 1000.0;
+            if (dtTicks >= 0 && dtSec > 0.0) {
+                currentTps = Math.max(0.0, Math.min(20.0, dtTicks / dtSec));
+            }
+            lastGameTime = curGameTime;
+            lastTpsTime = now;
+
+            if (ConfigManager.getBool("utilLagDetector", true) && currentTps < 16.5 && now - lastLagAlert > 15000L) {
+                lastLagAlert = now;
+                addCard(Component.literal(String.format("§c§l[LAG] §fSerwer laguje! TPS: §c%.1f", currentTps)), 0xFFFF4D6D, 7000L);
+                triggerFlash(0xFF4D6D, 800L);
+            }
+        }
+    }
+
     private static String getFacing(float yaw) {
         float rot = (yaw % 360 + 360) % 360;
         if (rot >= 315 || rot < 45) return "S";
@@ -235,6 +269,7 @@ public class SideChatHud {
 
         long now = System.currentTimeMillis();
         updateCps(now);
+        updateTps(client, now);
         lastBoxes.clear();
 
         Font font = client.font;
@@ -262,13 +297,19 @@ public class SideChatHud {
             drawScaledTextWidget(ctx, font, "wm", "Watermark", new String[]{"hudWatermark"}, 8, 115, wm, bgColor, accentFull, accentFull);
         }
 
-        // 2. FPS / CPS / Ping
+        // 2. FPS / CPS / Ping / TPS przy lagach
         List<String> row1 = new ArrayList<>();
         if (ConfigManager.getBool("hudFps", true)) row1.add("FPS: " + client.getFps());
         if (ConfigManager.getBool("hudCps", true)) row1.add("CPS: " + lmbClicks.size() + " | " + rmbClicks.size());
         if (ConfigManager.getBool("hudPing", true) && client.getConnection() != null) {
             PlayerInfo pi = client.getConnection().getPlayerInfo(client.player.getUUID());
-            row1.add("PING: " + (pi != null ? pi.getLatency() : 0) + "ms");
+            int ping = pi != null ? pi.getLatency() : 0;
+            String pCol = ping >= 150 ? "§c" : (ping >= 80 ? "§e" : "§a");
+            row1.add("PING: " + pCol + ping + "ms§f");
+        }
+        if (ConfigManager.getBool("utilLagDetector", true) && currentTps < 18.0) {
+            String tCol = currentTps < 15.0 ? "§c" : "§e";
+            row1.add(String.format("TPS: %s%.1f§f", tCol, currentTps));
         }
         if (!row1.isEmpty()) {
             drawScaledTextWidget(ctx, font, "stats", "FPS/CPS/Ping", new String[]{"hudFps", "hudCps", "hudPing"},
@@ -347,7 +388,7 @@ public class SideChatHud {
             drawScaledTextWidget(ctx, font, "ip", "Server IP", new String[]{"hudServerIp"}, 8, 241, "IP: " + ip, bgColor, accentFull, 0xFFE2E8F0);
         }
 
-        // 9. Armor % (ikony zbroi + procenty jak w Lunar/Feather)
+        // 9. Armor % (ikony zbroi + procenty)
         if (ConfigManager.getBool("hudArmor", false)) {
             EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
             List<ItemStack> equipped = new ArrayList<>();
