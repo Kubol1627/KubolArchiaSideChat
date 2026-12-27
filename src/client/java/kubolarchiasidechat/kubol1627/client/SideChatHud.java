@@ -232,9 +232,9 @@ public class SideChatHud {
             ctx.fill(screenW - 3, 0, screenW, screenH, col);
         }
 
-        // --- LUNAR / FEATHER HUD WIDGETS ---
-        int wx = 8;
-        int wy = 8;
+// --- LUNAR / FEATHER HUD WIDGETS ---
+        int wx = ConfigManager.getInt("hudX", 8);
+        int wy = ConfigManager.getInt("hudY", 125);
 
         if (ConfigManager.getBool("hudWatermark", true)) {
             String wm = streamerMode ? "KUBOLARCHIA [LIVE]" : "KUBOLARCHIA CLIENT";
