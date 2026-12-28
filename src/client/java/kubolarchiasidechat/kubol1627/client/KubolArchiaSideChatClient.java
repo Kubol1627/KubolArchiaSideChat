@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -31,8 +32,13 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register((guiGraphics, deltaTracker) -> SideChatHud.render(guiGraphics));
 
-        // Streamer Mode: cenzura hasla w /login i /register na pasku czatu
+        // Custom Main Menu + Streamer Mode (cenzura hasla w /login i /register)
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (screen instanceof TitleScreen) {
+                client.setScreen(new KubolMainMenuScreen());
+                return;
+            }
+
             if (screen instanceof ChatScreen) {
                 ScreenEvents.afterRender(screen).register((s, ctx, mouseX, mouseY, tickDelta) -> {
                     if (!ConfigManager.getBool("utilStreamerMode", false)) return;
