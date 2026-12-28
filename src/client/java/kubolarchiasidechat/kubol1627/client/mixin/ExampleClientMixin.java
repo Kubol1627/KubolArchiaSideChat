@@ -1,15 +1,24 @@
 package kubolarchiasidechat.kubol1627.client.mixin;
 
-import net.minecraft.client.Minecraft;
+import kubolarchiasidechat.kubol1627.client.ConfigManager;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(Minecraft.class)
-public class ExampleClientMixin {
-	@Inject(at = @At("HEAD"), method = "run")
-	private void init(CallbackInfo info) {
-		// This code is injected into the start of Minecraft.run()V
-	}
+@Mixin(LivingEntityRenderer.class)
+public abstract class LivingEntityRendererMixin {
+    @Inject(
+        method = "shouldShowName(Lnet/minecraft/world/entity/LivingEntity;D)Z",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void kubolarchia$hidePlayerName(LivingEntity entity, double distanceToCameraSq, CallbackInfoReturnable<Boolean> cir) {
+        if (entity instanceof Player && ConfigManager.getBool("utilHideNicknames", false)) {
+            cir.setReturnValue(false);
+        }
+    }
 }
