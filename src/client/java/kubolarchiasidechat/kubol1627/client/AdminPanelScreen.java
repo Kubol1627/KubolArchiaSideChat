@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.permissions.Permissions;
@@ -90,14 +91,14 @@ public class AdminPanelScreen extends Screen {
         boolean inWorld = isInWorld();
         boolean isAdmin = hasAdminAccess();
 
-        int barW = Math.min(380, this.width - 20);
+        int barW = Math.min(390, this.width - 20);
         this.inputBox = new EditBox(this.font, (this.width - barW) / 2, this.height - 24, barW, 16, Component.literal("Input"));
         this.inputBox.setMaxLength(160);
         this.inputBox.setHint(Component.literal(
                 !inWorld
                         ? "Tryb Menu: zmieniaj ustawienia clienta  |  PPM = Keybind  |  ESC = Powrót"
                         : (isAdmin
-                        ? "Input: nick / tekst /alert / filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!"
+                        ? "Input: nick / tekst /alert / filtr / API_KEY;VIDEO_ID  |  PPM = Keybind!"
                         : "Input: filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!")
         ));
         this.addRenderableWidget(this.inputBox);
@@ -116,8 +117,9 @@ public class AdminPanelScreen extends Screen {
         }
         windows.clear();
 
+        Minecraft mc = Minecraft.getInstance();
         boolean inWorld = isInWorld();
-        int winW = 104;
+        int winW = 110;
         int gap = 5;
         int cols = Math.max(1, (this.width - 12) / (winW + gap));
         int startX = 8;
@@ -125,7 +127,7 @@ public class AdminPanelScreen extends Screen {
         // 1. HUD MODS
         MhWindow wHud = new MhWindow("HUD Mods", 0, 0, winW);
         if (inWorld) {
-            wHud.items.add(new MhItem("Edit HUD (Drag)", null, null, () -> Minecraft.getInstance().setScreen(new HudEditorScreen())));
+            wHud.items.add(new MhItem("Edit HUD (Drag)", null, null, () -> mc.setScreen(new HudEditorScreen())));
         }
         wHud.items.add(tItem("SideChat HUD", "enabled", true));
         wHud.items.add(tItem("Auto-Filtry SMP", "kubolAutoFilters", true));
@@ -172,7 +174,7 @@ public class AdminPanelScreen extends Screen {
             windows.add(wSmp);
         }
 
-        // 3. ADMIN i 4. PLAYERS — widoczne tylko dla OP (poziom 2+)
+        // 3. ADMIN, 4. WORLD & GM, 5. PLAYERS — widoczne tylko dla OP (poziom 2+)
         if (inWorld && hasAdminAccess()) {
             MhWindow wAdm = new MhWindow("Admin", 0, 0, winW);
             wAdm.items.add(cmdItem("Panel Admina", "adminmenu", true));
@@ -191,22 +193,100 @@ public class AdminPanelScreen extends Screen {
             wAdm.items.add(cmdItem("Pet Spider-Man", "dajpetaspiderman", false));
             windows.add(wAdm);
 
+            MhWindow wWorld = new MhWindow("World & GM", 0, 0, winW);
+            wWorld.items.add(cmdItem("GM Creative", "gamemode creative", false));
+            wWorld.items.add(cmdItem("GM Survival", "gamemode survival", false));
+            wWorld.items.add(cmdItem("GM Spectator", "gamemode spectator", false));
+            wWorld.items.add(cmdItem("Czas: Dzień", "time set day", false));
+            wWorld.items.add(cmdItem("Czas: Noc", "time set night", false));
+            wWorld.items.add(cmdItem("Pogoda: Czysto", "weather clear", false));
+            wWorld.items.add(cmdItem("Pogoda: Burza", "weather thunder", false));
+            wWorld.items.add(cmdItem("Night Vision", "effect give @s night_vision infinite 0 true", false));
+            wWorld.items.add(cmdItem("Speed V", "effect give @s speed 300 4 true", false));
+            wWorld.items.add(cmdItem("Ulecz Siebie", "effect give @s instant_health 1 10 true", false));
+            wWorld.items.add(cmdItem("Clear Effects", "effect clear @s", false));
+            wWorld.items.add(cmdItem("Daj Barrier", "give @s barrier", false));
+            wWorld.items.add(cmdItem("Daj Cmd Block", "give @s command_block", false));
+            wWorld.items.add(cmdItem("Daj Debug Stick", "give @s debug_stick", false));
+            windows.add(wWorld);
+
             MhWindow wPl = new MhWindow("Players", 0, 0, winW);
             wPl.items.add(new MhItem("Alert (Input)", null, null, () -> runWithInput("alert ", "", false)));
+            wPl.items.add(new MhItem("TP do Gracza", null, null, () -> runWithInput("tp @s ", "", true)));
+            wPl.items.add(new MhItem("TP Gracza tu", null, null, () -> runWithInput("tp ", " @s", false)));
+            wPl.items.add(new MhItem("Spectate", null, null, () -> runWithInput("spectate ", "", true)));
+            wPl.items.add(new MhItem("Piorun XD", null, null, () -> runWithInput("execute at ", " run summon lightning_bolt", false)));
             wPl.items.add(new MhItem("Give +10K$", null, null, () -> runWithInput("dajhajs ", " 10000", false)));
             wPl.items.add(new MhItem("Give +100K$", null, null, () -> runWithInput("dajhajs ", " 100000", false)));
+            wPl.items.add(new MhItem("Give +1M$", null, null, () -> runWithInput("dajhajs ", " 1000000", false)));
             wPl.items.add(new MhItem("Troll Menu", null, null, () -> runWithInput("troll ", "", true)));
             wPl.items.add(new MhItem("Sprawdzarka", null, null, () -> runWithInput("sprawdzarka ", " xray", false)));
             wPl.items.add(new MhItem("Czysty", null, null, () -> runWithInput("czysty ", "", false)));
             wPl.items.add(new MhItem("Klucz Legend.", null, null, () -> runWithInput("dajklucz ", " Legendarny", false)));
             wPl.items.add(new MhItem("Klucz Mityczny", null, null, () -> runWithInput("dajklucz ", " Mityczny", false)));
             wPl.items.add(new MhItem("Staty Gracza", null, null, () -> runWithInput("staty ", "", true)));
+            wPl.items.add(new MhItem("Kick Gracza", null, null, () -> runWithInput("kick ", " Wyrzucono przez Admina", false)));
+            wPl.items.add(new MhItem("Ban Gracza", null, null, () -> runWithInput("ban ", "", false)));
+            wPl.items.add(new MhItem("Unban Gracza", null, null, () -> runWithInput("pardon ", "", false)));
             wPl.items.add(new MhItem("Reset Hasła", null, null, () -> runWithInput("resetujhaslo ", "", false)));
             wPl.items.add(new MhItem("Reset Gracza", null, null, () -> runWithInput("resetgracza ", "", false)));
             windows.add(wPl);
         }
 
-        // 5. CLIENT PRO
+        // 6. MC TWEAKS (szybkie ustawienia gry — dziala wszedzie!)
+        int fovVal = mc.options.fov().get();
+        int rdVal = mc.options.renderDistance().get();
+        boolean maxGamma = mc.options.gamma().get() >= 0.95;
+        boolean vsyncOn = mc.options.enableVsync().get();
+        boolean bobOn = mc.options.bobView().get();
+        boolean autoJumpOn = mc.options.autoJump().get();
+
+        MhWindow wTweaks = new MhWindow("MC Tweaks", 0, 0, winW);
+        wTweaks.items.add(new MhItem("FOV: " + fovVal, null, null, () -> {
+            int next = fovVal < 85 ? 90 : (fovVal < 105 ? 110 : 70);
+            mc.options.fov().set(next);
+            mc.options.save();
+            buildWindows(false);
+        }));
+        wTweaks.items.add(new MhItem("Render Dist: " + rdVal, null, null, () -> {
+            int next = rdVal < 8 ? 8 : (rdVal < 12 ? 12 : (rdVal < 16 ? 16 : (rdVal < 24 ? 24 : 4)));
+            mc.options.renderDistance().set(next);
+            mc.options.save();
+            buildWindows(false);
+        }));
+        wTweaks.items.add(new MhItem("Max Gamma", null, maxGamma, () -> {
+            mc.options.gamma().set(maxGamma ? 0.5 : 1.0);
+            mc.options.save();
+            buildWindows(false);
+        }));
+        wTweaks.items.add(new MhItem("V-Sync", null, vsyncOn, () -> {
+            mc.options.enableVsync().set(!vsyncOn);
+            mc.options.save();
+            buildWindows(false);
+        }));
+        wTweaks.items.add(new MhItem("View Bobbing", null, bobOn, () -> {
+            mc.options.bobView().set(!bobOn);
+            mc.options.save();
+            buildWindows(false);
+        }));
+        wTweaks.items.add(new MhItem("Auto-Jump", null, autoJumpOn, () -> {
+            mc.options.autoJump().set(!autoJumpOn);
+            mc.options.save();
+            buildWindows(false);
+        }));
+        if (inWorld) {
+            wTweaks.items.add(new MhItem("Reload Chunks", null, null, () -> {
+                if (mc.levelRenderer != null) mc.levelRenderer.allChanged();
+                SideChatHud.addCard(Component.literal("§b[Client] §fPrzeładowano chunki!"), 0xFF4CC9F0, 3000L);
+            }));
+        }
+        wTweaks.items.add(new MhItem("Reload Packs", null, null, () -> {
+            mc.reloadResourcePacks();
+            SideChatHud.addCard(Component.literal("§d[Client] §fPrzeładowuję paczki tekstur..."), 0xFF9D4EDD, 3500L);
+        }));
+        windows.add(wTweaks);
+
+        // 7. CLIENT PRO
         JsonObject hud = ConfigManager.getHudConfig();
         String pos = hud.has("position") ? hud.get("position").getAsString() : "RIGHT";
         int widthVal = hud.has("maxWidth") ? hud.get("maxWidth").getAsInt() : 240;
@@ -238,6 +318,18 @@ public class AdminPanelScreen extends Screen {
             buildWindows(false);
         }));
         wVis.items.add(new MhItem("Sort Windows", null, null, () -> buildWindows(true)));
+        wVis.items.add(new MhItem("Zwiń/Rozwiń All", null, null, () -> {
+            boolean anyOpen = false;
+            for (MhWindow w : windows) {
+                if (!w.collapsed) {
+                    anyOpen = true;
+                    break;
+                }
+            }
+            for (MhWindow w : windows) {
+                w.collapsed = anyOpen;
+            }
+        }));
         if (inWorld) {
             wVis.items.add(new MhItem("Test Card", null, null, () ->
                     SideChatHud.addCard(Component.literal("§d[KubolArchia] §fMegaHack UI działa!"), 0xFF000000 | ConfigManager.getThemeAccentRgb(), 6000L)));
@@ -252,7 +344,7 @@ public class AdminPanelScreen extends Screen {
         }
         windows.add(wVis);
 
-        // 6. UTILITY & YT
+        // 8. UTILITY & YT
         MhWindow wUtil = new MhWindow("Utility & YT", 0, 0, winW);
         wUtil.items.add(tItem("Streamer Mode", "utilStreamerMode", false));
         wUtil.items.add(tItem("Hide Nicknames", "utilHideNicknames", false));
@@ -262,7 +354,6 @@ public class AdminPanelScreen extends Screen {
         wUtil.items.add(tItem("Lag Detector (TPS)", "utilLagDetector", true));
         if (inWorld) {
             wUtil.items.add(new MhItem("Send Coords", null, null, () -> {
-                Minecraft mc = Minecraft.getInstance();
                 if (mc.player != null) {
                     mc.player.connection.sendChat(String.format("Kordy: %d, %d, %d",
                             (int) Math.floor(mc.player.getX()),
@@ -270,6 +361,22 @@ public class AdminPanelScreen extends Screen {
                             (int) Math.floor(mc.player.getZ())));
                     this.onClose();
                 }
+            }));
+            wUtil.items.add(new MhItem("Copy Coords", null, null, () -> {
+                if (mc.player != null) {
+                    String coords = String.format("%d %d %d",
+                            (int) Math.floor(mc.player.getX()),
+                            (int) Math.floor(mc.player.getY()),
+                            (int) Math.floor(mc.player.getZ()));
+                    mc.keyboardHandler.setClipboard(coords);
+                    SideChatHud.addCard(Component.literal("§aSkopiowano kordy: §f" + coords), 0xFF06D6A0, 3500L);
+                }
+            }));
+            wUtil.items.add(new MhItem("Copy Server IP", null, null, () -> {
+                ServerData srv = mc.getCurrentServer();
+                String ip = (srv != null && srv.ip != null && !srv.ip.isEmpty()) ? srv.ip : "Singleplayer";
+                mc.keyboardHandler.setClipboard(ip);
+                SideChatHud.addCard(Component.literal("§bSkopiowano IP: §f" + ip), 0xFF4CC9F0, 3500L);
             }));
         }
         wUtil.items.add(new MhItem("+ Add Filter", null, null, () -> {
