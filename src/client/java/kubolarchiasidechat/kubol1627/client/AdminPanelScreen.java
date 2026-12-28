@@ -8,6 +8,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
@@ -66,14 +67,24 @@ public class AdminPanelScreen extends Screen {
         super(Component.literal("KUBOLARCHIA MEGAHACK"));
     }
 
+    private boolean hasAdminAccess() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player != null && mc.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+    }
+
     @Override
     protected void init() {
         this.openTime = System.currentTimeMillis();
+        boolean isAdmin = hasAdminAccess();
 
         int barW = Math.min(380, this.width - 20);
         this.inputBox = new EditBox(this.font, (this.width - barW) / 2, this.height - 24, barW, 16, Component.literal("Input"));
         this.inputBox.setMaxLength(160);
-        this.inputBox.setHint(Component.literal("Input: nick / tekst /alert / filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!"));
+        this.inputBox.setHint(Component.literal(
+                isAdmin
+                        ? "Input: nick / tekst /alert / filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!"
+                        : "Input: filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!"
+        ));
         this.addRenderableWidget(this.inputBox);
 
         buildWindows(true);
@@ -141,38 +152,39 @@ public class AdminPanelScreen extends Screen {
         wSmp.items.add(cmdItem("/napraw wszystko", "napraw wszystko", false));
         windows.add(wSmp);
 
-        // 3. ADMIN
-        MhWindow wAdm = new MhWindow("Admin", 0, 0, winW);
-        wAdm.items.add(cmdItem("Panel Admina", "adminmenu", true));
-        wAdm.items.add(cmdItem("System Eventów", "event", true));
-        wAdm.items.add(cmdItem("Kreator Itemów", "itemcreator", true));
-        wAdm.items.add(cmdItem("Menadżer Kluczy", "klucze", true));
-        wAdm.items.add(cmdItem("Custom Itemy", "customitemy", true));
-        wAdm.items.add(cmdItem("Troll Itemy", "trollitemy", true));
-        wAdm.items.add(cmdItem("Admin Rynek", "rynekadmin", true));
-        wAdm.items.add(cmdItem("Awaria ON/OFF", "awariaserwera", false));
-        wAdm.items.add(cmdItem("Postaw Skrzynkę", "postawskrzynke", false));
-        wAdm.items.add(cmdItem("Działka Bypass", "dzialka admin", false));
-        wAdm.items.add(cmdItem("Set Spawn", "setspawn", false));
-        wAdm.items.add(cmdItem("Set Sprawdzarka", "ustawsprawdzarke", false));
-        wAdm.items.add(cmdItem("Topka Discord", "tophajsdc", false));
-        wAdm.items.add(cmdItem("Pet Spider-Man", "dajpetaspiderman", false));
-        windows.add(wAdm);
+        // 3. ADMIN i 4. PLAYERS — widoczne tylko dla OP (poziom 2+)
+        if (hasAdminAccess()) {
+            MhWindow wAdm = new MhWindow("Admin", 0, 0, winW);
+            wAdm.items.add(cmdItem("Panel Admina", "adminmenu", true));
+            wAdm.items.add(cmdItem("System Eventów", "event", true));
+            wAdm.items.add(cmdItem("Kreator Itemów", "itemcreator", true));
+            wAdm.items.add(cmdItem("Menadżer Kluczy", "klucze", true));
+            wAdm.items.add(cmdItem("Custom Itemy", "customitemy", true));
+            wAdm.items.add(cmdItem("Troll Itemy", "trollitemy", true));
+            wAdm.items.add(cmdItem("Admin Rynek", "rynekadmin", true));
+            wAdm.items.add(cmdItem("Awaria ON/OFF", "awariaserwera", false));
+            wAdm.items.add(cmdItem("Postaw Skrzynkę", "postawskrzynke", false));
+            wAdm.items.add(cmdItem("Działka Bypass", "dzialka admin", false));
+            wAdm.items.add(cmdItem("Set Spawn", "setspawn", false));
+            wAdm.items.add(cmdItem("Set Sprawdzarka", "ustawsprawdzarke", false));
+            wAdm.items.add(cmdItem("Topka Discord", "tophajsdc", false));
+            wAdm.items.add(cmdItem("Pet Spider-Man", "dajpetaspiderman", false));
+            windows.add(wAdm);
 
-        // 4. PLAYERS
-        MhWindow wPl = new MhWindow("Players", 0, 0, winW);
-        wPl.items.add(new MhItem("Alert (Input)", null, null, () -> runWithInput("alert ", "", false)));
-        wPl.items.add(new MhItem("Give +10K$", null, null, () -> runWithInput("dajhajs ", " 10000", false)));
-        wPl.items.add(new MhItem("Give +100K$", null, null, () -> runWithInput("dajhajs ", " 100000", false)));
-        wPl.items.add(new MhItem("Troll Menu", null, null, () -> runWithInput("troll ", "", true)));
-        wPl.items.add(new MhItem("Sprawdzarka", null, null, () -> runWithInput("sprawdzarka ", " xray", false)));
-        wPl.items.add(new MhItem("Czysty", null, null, () -> runWithInput("czysty ", "", false)));
-        wPl.items.add(new MhItem("Klucz Legend.", null, null, () -> runWithInput("dajklucz ", " Legendarny", false)));
-        wPl.items.add(new MhItem("Klucz Mityczny", null, null, () -> runWithInput("dajklucz ", " Mityczny", false)));
-        wPl.items.add(new MhItem("Staty Gracza", null, null, () -> runWithInput("staty ", "", true)));
-        wPl.items.add(new MhItem("Reset Hasła", null, null, () -> runWithInput("resetujhaslo ", "", false)));
-        wPl.items.add(new MhItem("Reset Gracza", null, null, () -> runWithInput("resetgracza ", "", false)));
-        windows.add(wPl);
+            MhWindow wPl = new MhWindow("Players", 0, 0, winW);
+            wPl.items.add(new MhItem("Alert (Input)", null, null, () -> runWithInput("alert ", "", false)));
+            wPl.items.add(new MhItem("Give +10K$", null, null, () -> runWithInput("dajhajs ", " 10000", false)));
+            wPl.items.add(new MhItem("Give +100K$", null, null, () -> runWithInput("dajhajs ", " 100000", false)));
+            wPl.items.add(new MhItem("Troll Menu", null, null, () -> runWithInput("troll ", "", true)));
+            wPl.items.add(new MhItem("Sprawdzarka", null, null, () -> runWithInput("sprawdzarka ", " xray", false)));
+            wPl.items.add(new MhItem("Czysty", null, null, () -> runWithInput("czysty ", "", false)));
+            wPl.items.add(new MhItem("Klucz Legend.", null, null, () -> runWithInput("dajklucz ", " Legendarny", false)));
+            wPl.items.add(new MhItem("Klucz Mityczny", null, null, () -> runWithInput("dajklucz ", " Mityczny", false)));
+            wPl.items.add(new MhItem("Staty Gracza", null, null, () -> runWithInput("staty ", "", true)));
+            wPl.items.add(new MhItem("Reset Hasła", null, null, () -> runWithInput("resetujhaslo ", "", false)));
+            wPl.items.add(new MhItem("Reset Gracza", null, null, () -> runWithInput("resetgracza ", "", false)));
+            windows.add(wPl);
+        }
 
         // 5. CLIENT PRO
         JsonObject hud = ConfigManager.getHudConfig();
@@ -218,6 +230,7 @@ public class AdminPanelScreen extends Screen {
         // 6. UTILITY & YT
         MhWindow wUtil = new MhWindow("Utility & YT", 0, 0, winW);
         wUtil.items.add(tItem("Streamer Mode", "utilStreamerMode", false));
+        wUtil.items.add(tItem("Hide Nicknames", "utilHideNicknames", false));
         wUtil.items.add(tItem("Chat Mentions", "utilChatMentions", true));
         wUtil.items.add(tItem("Border Flash", "utilBorderFlash", true));
         wUtil.items.add(tItem("AutoGG", "utilAutoGG", false));
