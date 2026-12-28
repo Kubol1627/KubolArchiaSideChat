@@ -3,6 +3,7 @@ package kubolarchiasidechat.kubol1627.client;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
@@ -20,17 +21,30 @@ public class ConfigManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static JsonObject root = new JsonObject();
 
+    private static final String[] THEMES = {
+            "MEGAHACK", "CYAN", "CRIMSON", "MATRIX", "GOLD",
+            "NEON_PINK", "OCEAN", "SUNSET", "TOXIC", "ICE", "CYBER", "RGB"
+    };
+    private static final String[] PANEL_STYLES = {"GLASS", "SOLID", "NEON", "CYBER"};
+    private static final String[] AUTOGG_MSGS = {"gg", "gg wp!", "GG KubolArchia!", "ez gg", "dobra gierka!"};
+
     private static final String DEFAULT_CONFIG = """
             {
               "global": {
                 "enabled": true,
                 "soundsEnabled": true,
+                "panelSounds": true,
                 "kubolAutoFilters": true,
                 "theme": "MEGAHACK",
+                "panelStyle": "GLASS",
+                "panelGlow": true,
+                "rainbowHeaders": false,
+                "remasteredAnimations": true,
+                "remasteredHoverGlow": true,
                 "opacity": 88,
                 "maxCards": 7,
                 "showProgressBar": true,
-                "soundPitch": 125,
+                "soundPitch": 175,
                 "menuKey": 344,
                 "hudWatermark": true,
                 "hudFps": true,
@@ -48,14 +62,18 @@ public class ConfigManager {
                 "hudServerIp": false,
                 "hudArmor": false,
                 "utilStreamerMode": false,
+                "utilHideNicknames": false,
                 "utilChatMentions": true,
                 "utilBorderFlash": true,
                 "utilAutoGG": false,
+                "utilAutoGGText": "gg",
+                "utilLagDetector": true,
                 "activeProfile": "kubolarchia",
                 "ytApiKey": "",
                 "ytVideoId": ""
               },
               "keybinds": {},
+              "favorites": [],
               "profiles": {
                 "kubolarchia": {
                   "hud": {
@@ -143,6 +161,47 @@ public class ConfigManager {
         save();
     }
 
+    public static void clearAllKeybinds() {
+        root.add("keybinds", new JsonObject());
+        save();
+    }
+
+    public static JsonArray getFavorites() {
+        if (!root.has("favorites") || !root.get("favorites").isJsonArray()) {
+            root.add("favorites", new JsonArray());
+        }
+        return root.getAsJsonArray("favorites");
+    }
+
+    public static boolean isFavorite(String itemId) {
+        if (itemId == null) return false;
+        for (JsonElement el : getFavorites()) {
+            if (el.isJsonPrimitive() && itemId.equals(el.getAsString())) return true;
+        }
+        return false;
+    }
+
+    public static boolean toggleFavorite(String itemId) {
+        if (itemId == null) return false;
+        JsonArray favs = getFavorites();
+        for (int i = 0; i < favs.size(); i++) {
+            JsonElement el = favs.get(i);
+            if (el.isJsonPrimitive() && itemId.equals(el.getAsString())) {
+                favs.remove(i);
+                save();
+                return false;
+            }
+        }
+        favs.add(itemId);
+        save();
+        return true;
+    }
+
+    public static void clearFavorites() {
+        root.add("favorites", new JsonArray());
+        save();
+    }
+
     public static boolean getBool(String key, boolean def) {
         JsonObject g = getGlobal();
         return g.has(key) ? g.get(key).getAsBoolean() : def;
@@ -163,17 +222,30 @@ public class ConfigManager {
         save();
     }
 
+    public static String getString(String key, String def) {
+        JsonObject g = getGlobal();
+        return g.has(key) ? g.get(key).getAsString() : def;
+    }
+
+    public static void setString(String key, String val) {
+        getGlobal().addProperty(key, val);
+        save();
+    }
+
     public static float getWidgetScale(String id) {
         JsonObject g = getGlobal();
         String k = "w_" + id + "_s";
         return g.has(k) ? Math.max(0.5f, Math.min(2.0f, g.get(k).getAsFloat())) : 1.0f;
     }
 
-    public static void changeWidgetScale(String id, float delta) {
-        float cur = getWidgetScale(id);
-        float next = Math.round(Math.max(0.5f, Math.min(2.0f, cur + delta)) * 10.0f) / 10.0f;
-        getGlobal().addProperty("w_" + id + "_s", next);
+    public static void setWidgetScale(String id, float scale) {
+        float clamped = Math.round(Math.max(0.5f, Math.min(2.0f, scale)) * 10.0f) / 10.0f;
+        getGlobal().addProperty("w_" + id + "_s", clamped);
         save();
+    }
+
+    public static void changeWidgetScale(String id, float delta) {
+        setWidgetScale(id, getWidgetScale(id) + delta);
     }
 
     public static void setWidgetPos(String id, int x, int y) {
@@ -218,23 +290,26 @@ public class ConfigManager {
     public static boolean isSoundsEnabled() { return getBool("soundsEnabled", true); }
     public static boolean isKubolAutoFilters() { return getBool("kubolAutoFilters", true); }
 
+    public static String[] getAllThemes() { return THEMES; }
+
     public static String getTheme() {
-        JsonObject g = getGlobal();
-        return g.has("theme") ? g.get("theme").getAsString() : "MEGAHACK";
+        return getString("theme", "MEGAHACK");
+    }
+
+    public static void setTheme(String theme) {
+        setString("theme", theme);
     }
 
     public static void cycleTheme() {
-        String[] themes = {"MEGAHACK", "CYAN", "CRIMSON", "MATRIX", "GOLD", "NEON_PINK", "OCEAN", "RGB"};
         String cur = getTheme();
         int idx = 0;
-        for (int i = 0; i < themes.length; i++) {
-            if (themes[i].equalsIgnoreCase(cur)) {
-                idx = (i + 1) % themes.length;
+        for (int i = 0; i < THEMES.length; i++) {
+            if (THEMES[i].equalsIgnoreCase(cur)) {
+                idx = (i + 1) % THEMES.length;
                 break;
             }
         }
-        getGlobal().addProperty("theme", themes[idx]);
-        save();
+        setTheme(THEMES[idx]);
     }
 
     public static int getThemeAccentRgb() {
@@ -249,7 +324,59 @@ public class ConfigManager {
         if ("GOLD".equalsIgnoreCase(t)) return 0xFFD166;
         if ("NEON_PINK".equalsIgnoreCase(t)) return 0xFF2A85;
         if ("OCEAN".equalsIgnoreCase(t)) return 0x3A86FF;
+        if ("SUNSET".equalsIgnoreCase(t)) return 0xFF7B00;
+        if ("TOXIC".equalsIgnoreCase(t)) return 0xAACC00;
+        if ("ICE".equalsIgnoreCase(t)) return 0x72EFDD;
+        if ("CYBER".equalsIgnoreCase(t)) return 0x00D2FF;
         return 0xB84DFF;
+    }
+
+    public static String[] getPanelStyles() { return PANEL_STYLES; }
+
+    public static String getPanelStyle() {
+        return getString("panelStyle", "GLASS");
+    }
+
+    public static void cyclePanelStyle() {
+        String cur = getPanelStyle();
+        int idx = 0;
+        for (int i = 0; i < PANEL_STYLES.length; i++) {
+            if (PANEL_STYLES[i].equalsIgnoreCase(cur)) {
+                idx = (i + 1) % PANEL_STYLES.length;
+                break;
+            }
+        }
+        setString("panelStyle", PANEL_STYLES[idx]);
+    }
+
+    public static String[] getAutoGgPresets() { return AUTOGG_MSGS; }
+
+    public static String getAutoGgText() {
+        return getString("utilAutoGGText", "gg");
+    }
+
+    public static void cycleAutoGgText() {
+        String cur = getAutoGgText();
+        int idx = 0;
+        for (int i = 0; i < AUTOGG_MSGS.length; i++) {
+            if (AUTOGG_MSGS[i].equalsIgnoreCase(cur)) {
+                idx = (i + 1) % AUTOGG_MSGS.length;
+                break;
+            }
+        }
+        setString("utilAutoGGText", AUTOGG_MSGS[idx]);
+    }
+
+    public static int getSoundPitch() { return getInt("soundPitch", 175); }
+
+    public static void setSoundPitch(int pitch) {
+        setInt("soundPitch", Math.max(50, Math.min(200, pitch)));
+    }
+
+    public static int getMaxCards() { return getInt("maxCards", 7); }
+
+    public static void setMaxCards(int count) {
+        setInt("maxCards", Math.max(2, Math.min(20, count)));
     }
 
     public static int getOpacityPercent() { return getInt("opacity", 88); }
@@ -260,13 +387,11 @@ public class ConfigManager {
     }
 
     public static String getYtApiKey() {
-        JsonObject g = getGlobal();
-        return g.has("ytApiKey") ? g.get("ytApiKey").getAsString() : "";
+        return getString("ytApiKey", "");
     }
 
     public static String getYtVideoId() {
-        JsonObject g = getGlobal();
-        return g.has("ytVideoId") ? g.get("ytVideoId").getAsString() : "";
+        return getString("ytVideoId", "");
     }
 
     public static void setYtCredentials(String apiKey, String videoId) {
@@ -277,8 +402,7 @@ public class ConfigManager {
     }
 
     public static String getActiveProfileName() {
-        JsonObject g = getGlobal();
-        return g.has("activeProfile") ? g.get("activeProfile").getAsString() : "kubolarchia";
+        return getString("activeProfile", "kubolarchia");
     }
 
     public static JsonObject getActiveProfile() {
