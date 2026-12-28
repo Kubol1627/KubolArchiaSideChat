@@ -45,12 +45,13 @@ public class AdminPanelScreen extends Screen {
         }
     }
 
+    private final Screen parent;
     private final List<MhWindow> windows = new ArrayList<>();
     private MhWindow draggingWin = null;
     private int dragOffX = 0, dragOffY = 0;
 
     private long openTime;
-    private boolean lmbWasDown = false;
+    private boolean lmbWasDown = true;
     private boolean rmbWasDown = false;
 
     private boolean waitingForMenuKey = false;
@@ -64,7 +65,17 @@ public class AdminPanelScreen extends Screen {
     private EditBox inputBox;
 
     public AdminPanelScreen() {
+        this(null);
+    }
+
+    public AdminPanelScreen(Screen parent) {
         super(Component.literal("KUBOLARCHIA MEGAHACK"));
+        this.parent = parent;
+    }
+
+    private boolean isInWorld() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player != null && mc.level != null;
     }
 
     private boolean hasAdminAccess() {
@@ -75,15 +86,19 @@ public class AdminPanelScreen extends Screen {
     @Override
     protected void init() {
         this.openTime = System.currentTimeMillis();
+        this.lmbWasDown = true;
+        boolean inWorld = isInWorld();
         boolean isAdmin = hasAdminAccess();
 
         int barW = Math.min(380, this.width - 20);
         this.inputBox = new EditBox(this.font, (this.width - barW) / 2, this.height - 24, barW, 16, Component.literal("Input"));
         this.inputBox.setMaxLength(160);
         this.inputBox.setHint(Component.literal(
-                isAdmin
+                !inWorld
+                        ? "Tryb Menu: zmieniaj ustawienia clienta  |  PPM = Keybind  |  ESC = Powrót"
+                        : (isAdmin
                         ? "Input: nick / tekst /alert / filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!"
-                        : "Input: filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!"
+                        : "Input: filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!")
         ));
         this.addRenderableWidget(this.inputBox);
 
@@ -101,6 +116,7 @@ public class AdminPanelScreen extends Screen {
         }
         windows.clear();
 
+        boolean inWorld = isInWorld();
         int winW = 104;
         int gap = 5;
         int cols = Math.max(1, (this.width - 12) / (winW + gap));
@@ -108,7 +124,9 @@ public class AdminPanelScreen extends Screen {
 
         // 1. HUD MODS
         MhWindow wHud = new MhWindow("HUD Mods", 0, 0, winW);
-        wHud.items.add(new MhItem("Edit HUD (Drag)", null, null, () -> Minecraft.getInstance().setScreen(new HudEditorScreen())));
+        if (inWorld) {
+            wHud.items.add(new MhItem("Edit HUD (Drag)", null, null, () -> Minecraft.getInstance().setScreen(new HudEditorScreen())));
+        }
         wHud.items.add(tItem("SideChat HUD", "enabled", true));
         wHud.items.add(tItem("Auto-Filtry SMP", "kubolAutoFilters", true));
         wHud.items.add(tItem("Watermark", "hudWatermark", true));
@@ -130,30 +148,32 @@ public class AdminPanelScreen extends Screen {
         wHud.items.add(tItem("Card Sounds", "soundsEnabled", true));
         windows.add(wHud);
 
-        // 2. KUBOL SMP
-        MhWindow wSmp = new MhWindow("Kubol SMP", 0, 0, winW);
-        wSmp.items.add(cmdItem("/menu", "menu", true));
-        wSmp.items.add(cmdItem("/sklep", "sklep", true));
-        wSmp.items.add(cmdItem("/sell", "sell", true));
-        wSmp.items.add(cmdItem("/itemshop", "itemshop", true));
-        wSmp.items.add(cmdItem("/rynek", "rynek", true));
-        wSmp.items.add(cmdItem("/pety", "pety", true));
-        wSmp.items.add(cmdItem("/bank", "bank", true));
-        wSmp.items.add(cmdItem("/kasyno", "kasyno", true));
-        wSmp.items.add(cmdItem("/rangi", "rangi", true));
-        wSmp.items.add(cmdItem("/questy", "questy", true));
-        wSmp.items.add(cmdItem("/autosell", "autosell", true));
-        wSmp.items.add(cmdItem("/plecak", "plecak", true));
-        wSmp.items.add(cmdItem("/ec", "ec", true));
-        wSmp.items.add(cmdItem("/profile", "profile", true));
-        wSmp.items.add(cmdItem("/spawn", "spawn", true));
-        wSmp.items.add(cmdItem("/rtp", "rtp", true));
-        wSmp.items.add(cmdItem("/home", "home", true));
-        wSmp.items.add(cmdItem("/napraw wszystko", "napraw wszystko", false));
-        windows.add(wSmp);
+        // 2. KUBOL SMP (tylko w swiecie/na serwerze)
+        if (inWorld) {
+            MhWindow wSmp = new MhWindow("Kubol SMP", 0, 0, winW);
+            wSmp.items.add(cmdItem("/menu", "menu", true));
+            wSmp.items.add(cmdItem("/sklep", "sklep", true));
+            wSmp.items.add(cmdItem("/sell", "sell", true));
+            wSmp.items.add(cmdItem("/itemshop", "itemshop", true));
+            wSmp.items.add(cmdItem("/rynek", "rynek", true));
+            wSmp.items.add(cmdItem("/pety", "pety", true));
+            wSmp.items.add(cmdItem("/bank", "bank", true));
+            wSmp.items.add(cmdItem("/kasyno", "kasyno", true));
+            wSmp.items.add(cmdItem("/rangi", "rangi", true));
+            wSmp.items.add(cmdItem("/questy", "questy", true));
+            wSmp.items.add(cmdItem("/autosell", "autosell", true));
+            wSmp.items.add(cmdItem("/plecak", "plecak", true));
+            wSmp.items.add(cmdItem("/ec", "ec", true));
+            wSmp.items.add(cmdItem("/profile", "profile", true));
+            wSmp.items.add(cmdItem("/spawn", "spawn", true));
+            wSmp.items.add(cmdItem("/rtp", "rtp", true));
+            wSmp.items.add(cmdItem("/home", "home", true));
+            wSmp.items.add(cmdItem("/napraw wszystko", "napraw wszystko", false));
+            windows.add(wSmp);
+        }
 
         // 3. ADMIN i 4. PLAYERS — widoczne tylko dla OP (poziom 2+)
-        if (hasAdminAccess()) {
+        if (inWorld && hasAdminAccess()) {
             MhWindow wAdm = new MhWindow("Admin", 0, 0, winW);
             wAdm.items.add(cmdItem("Panel Admina", "adminmenu", true));
             wAdm.items.add(cmdItem("System Eventów", "event", true));
@@ -218,13 +238,18 @@ public class AdminPanelScreen extends Screen {
             buildWindows(false);
         }));
         wVis.items.add(new MhItem("Sort Windows", null, null, () -> buildWindows(true)));
-        wVis.items.add(new MhItem("Test Card", null, null, () ->
-                SideChatHud.addCard(Component.literal("§d[KubolArchia] §fMegaHack UI działa!"), 0xFF000000 | ConfigManager.getThemeAccentRgb(), 6000L)));
+        if (inWorld) {
+            wVis.items.add(new MhItem("Test Card", null, null, () ->
+                    SideChatHud.addCard(Component.literal("§d[KubolArchia] §fMegaHack UI działa!"), 0xFF000000 | ConfigManager.getThemeAccentRgb(), 6000L)));
+        }
         wVis.items.add(new MhItem("Reload JSON", null, null, () -> {
             ConfigManager.load();
             buildWindows(false);
         }));
         wVis.items.add(new MhItem("Clear Cards", null, null, SideChatHud::clearCards));
+        if (this.parent != null) {
+            wVis.items.add(new MhItem("← Wróć do Menu", null, null, this::onClose));
+        }
         windows.add(wVis);
 
         // 6. UTILITY & YT
@@ -235,16 +260,18 @@ public class AdminPanelScreen extends Screen {
         wUtil.items.add(tItem("Border Flash", "utilBorderFlash", true));
         wUtil.items.add(tItem("AutoGG", "utilAutoGG", false));
         wUtil.items.add(tItem("Lag Detector (TPS)", "utilLagDetector", true));
-        wUtil.items.add(new MhItem("Send Coords", null, null, () -> {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.player != null) {
-                mc.player.connection.sendChat(String.format("Kordy: %d, %d, %d",
-                        (int) Math.floor(mc.player.getX()),
-                        (int) Math.floor(mc.player.getY()),
-                        (int) Math.floor(mc.player.getZ())));
-                this.onClose();
-            }
-        }));
+        if (inWorld) {
+            wUtil.items.add(new MhItem("Send Coords", null, null, () -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player != null) {
+                    mc.player.connection.sendChat(String.format("Kordy: %d, %d, %d",
+                            (int) Math.floor(mc.player.getX()),
+                            (int) Math.floor(mc.player.getY()),
+                            (int) Math.floor(mc.player.getZ())));
+                    this.onClose();
+                }
+            }));
+        }
         wUtil.items.add(new MhItem("+ Add Filter", null, null, () -> {
             String pat = inputBox != null ? inputBox.getValue().trim() : "";
             if (!pat.isEmpty()) {
@@ -274,10 +301,12 @@ public class AdminPanelScreen extends Screen {
             }
             buildWindows(false);
         }));
-        wUtil.items.add(new MhItem("MEME ALERT XD", null, null, () -> {
-            SideChatHud.addCard(Component.literal("§d§l[MEGAHACK] §f9999 IQ u Kubol1627!"), 0xFFB84DFF, 6000L);
-            SideChatHud.triggerFlash(0xB84DFF, 800L);
-        }));
+        if (inWorld) {
+            wUtil.items.add(new MhItem("MEME ALERT XD", null, null, () -> {
+                SideChatHud.addCard(Component.literal("§d§l[MEGAHACK] §f9999 IQ u Kubol1627!"), 0xFFB84DFF, 6000L);
+                SideChatHud.triggerFlash(0xB84DFF, 800L);
+            }));
+        }
         windows.add(wUtil);
 
         if (!resetPos && oldPos.size() == windows.size()) {
@@ -370,6 +399,11 @@ public class AdminPanelScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+        // Rysujemy wlasne tlo w render(), zeby super.render() nie zaslanialo okienek
+    }
+
+    @Override
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         long now = System.currentTimeMillis();
         long win = GLFW.glfwGetCurrentContext();
@@ -380,6 +414,10 @@ public class AdminPanelScreen extends Screen {
         int slideY = (int) ((1.0f - ease) * 18);
 
         int accent = ConfigManager.getThemeAccentRgb();
+
+        if (!isInWorld()) {
+            KubolBackgroundRenderer.render(ctx, this.width, this.height, mouseX, mouseY);
+        }
         ctx.fill(0, 0, this.width, this.height, withAlpha(0x05050A, 0.45f * ease));
 
         boolean lmbDown = win != 0L && GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
@@ -520,6 +558,13 @@ public class AdminPanelScreen extends Screen {
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void onClose() {
+        if (this.minecraft != null) {
+            this.minecraft.setScreen(this.parent);
+        }
     }
 
     @Override
