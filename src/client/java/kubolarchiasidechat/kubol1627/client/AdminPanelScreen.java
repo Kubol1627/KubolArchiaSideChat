@@ -413,7 +413,7 @@ public class AdminPanelScreen extends Screen {
         boolean shadowsOn = mc.options.entityShadows().get();
         boolean subtitlesOn = mc.options.showSubtitles().get();
         boolean rawMouseOn = mc.options.rawMouseInput().get();
-        boolean reduceDebugOn = mc.options.reduceDebugInfo().get();
+        boolean reduceDebugOn = mc.options.reducedDebugInfo().get();
         boolean hideLightningOn = mc.options.hideLightningFlash().get();
         int fovFxPct = (int) Math.round(mc.options.fovEffectScale().get() * 100);
         int scrFxPct = (int) Math.round(mc.options.screenEffectScale().get() * 100);
@@ -472,7 +472,7 @@ public class AdminPanelScreen extends Screen {
         wTweaks.items.add(mcBoolItem("tw_subs", "Subtitles", subtitlesOn, () -> mc.options.showSubtitles().set(!subtitlesOn)));
         wTweaks.items.add(mcBoolItem("tw_rawmouse", "Raw Mouse", rawMouseOn, () -> mc.options.rawMouseInput().set(!rawMouseOn)));
         wTweaks.items.add(mcBoolItem("tw_lightning", "Hide Lightning", hideLightningOn, () -> mc.options.hideLightningFlash().set(!hideLightningOn)));
-        wTweaks.items.add(mcBoolItem("tw_rdebug", "Reduce F3", reduceDebugOn, () -> mc.options.reduceDebugInfo().set(!reduceDebugOn)));
+        wTweaks.items.add(mcBoolItem("tw_rdebug", "Reduce F3", reduceDebugOn, () -> mc.options.reducedDebugInfo().set(!reduceDebugOn)));
         wTweaks.items.add(mcBoolItem("tw_smoothcam", "Smooth Camera", mc.options.smoothCamera, () -> mc.options.smoothCamera = !mc.options.smoothCamera));
         wTweaks.items.add(mcBoolItem("tw_tooltips", "Adv. Tooltips", mc.options.advancedItemTooltips, () -> mc.options.advancedItemTooltips = !mc.options.advancedItemTooltips));
         wTweaks.items.add(mcBoolItem("tw_pauselost", "Pause Unfocus", mc.options.pauseOnLostFocus, () -> mc.options.pauseOnLostFocus = !mc.options.pauseOnLostFocus));
