@@ -15,16 +15,8 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 
 public class KubolMainMenuScreen extends Screen {
-    private static final int PARTICLE_COUNT = 65;
-    private final float[] px = new float[PARTICLE_COUNT];
-    private final float[] py = new float[PARTICLE_COUNT];
-    private final float[] ps = new float[PARTICLE_COUNT];
-    private final int[] pCol = new int[PARTICLE_COUNT];
-    private boolean particlesInit = false;
-
     private static class CustomBtn {
         final String label;
         final int x, y, w, h;
@@ -60,18 +52,6 @@ public class KubolMainMenuScreen extends Screen {
         this.openTime = System.currentTimeMillis();
         this.lastFrameTime = this.openTime;
         this.lmbWasDown = true;
-
-        if (!particlesInit) {
-            Random r = new Random();
-            int[] palette = {0xFF9D4EDD, 0xFF7B2CBF, 0xFF4CC9F0, 0xFF4361EE, 0xFFC77DFF};
-            for (int i = 0; i < PARTICLE_COUNT; i++) {
-                px[i] = r.nextFloat() * Math.max(1, this.width);
-                py[i] = r.nextFloat() * Math.max(1, this.height);
-                ps[i] = 0.3f + r.nextFloat() * 0.9f;
-                pCol[i] = palette[r.nextInt(palette.length)];
-            }
-            particlesInit = true;
-        }
 
         buttons.clear();
 
@@ -111,14 +91,23 @@ public class KubolMainMenuScreen extends Screen {
                 }
         ));
 
-        // 3. Prawa strona: Options i Quit Game
+        // 3. Prawa strona: Client Panel, Options i Quit Game
         int rightW = 128;
         int rightX = this.width - rightW - 28;
-        int rightY = startY + 36;
+        int rightY = startY + 9;
+
+        buttons.add(new CustomBtn(
+                "Client Panel",
+                rightX, rightY, rightW, 22,
+                0x4CC9F0, false,
+                () -> {
+                    if (this.minecraft != null) this.minecraft.setScreen(new AdminPanelScreen(this));
+                }
+        ));
 
         buttons.add(new CustomBtn(
                 "Options...",
-                rightX, rightY, rightW, 22,
+                rightX, rightY + 27, rightW, 22,
                 0x9D4EDD, false,
                 () -> {
                     if (this.minecraft != null) this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options));
@@ -127,7 +116,7 @@ public class KubolMainMenuScreen extends Screen {
 
         buttons.add(new CustomBtn(
                 "Quit Game",
-                rightX, rightY + 27, rightW, 22,
+                rightX, rightY + 54, rightW, 22,
                 0xFF4D6D, false,
                 () -> {
                     if (this.minecraft != null) this.minecraft.stop();
@@ -143,21 +132,6 @@ public class KubolMainMenuScreen extends Screen {
         }
     }
 
-    private static int withAlpha(int rgb, float alpha) {
-        int a = Math.max(0, Math.min(255, (int) (alpha * 255f)));
-        return (a << 24) | (rgb & 0x00FFFFFF);
-    }
-
-    private static int lerpColor(int c1, int c2, float t) {
-        t = Math.max(0f, Math.min(1f, t));
-        int r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
-        int r2 = (c2 >> 16) & 0xFF, g2 = (c2 >> 8) & 0xFF, b2 = c2 & 0xFF;
-        int r = (int) (r1 + (r2 - r1) * t);
-        int g = (int) (g1 + (g2 - g1) * t);
-        int b = (int) (b1 + (b2 - b1) * t);
-        return (r << 16) | (g << 8) | b;
-    }
-
     @Override
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         long now = System.currentTimeMillis();
@@ -167,47 +141,24 @@ public class KubolMainMenuScreen extends Screen {
         float openT = Math.min(1f, (now - openTime) / 280f);
         float ease = 1f - (float) Math.pow(1f - openT, 3);
         float pulse = (float) (0.5 + 0.5 * Math.sin(now / 500.0));
-        int neonCycle = lerpColor(0x9D4EDD, 0x4CC9F0, pulse);
+        int neonCycle = KubolBackgroundRenderer.lerpColor(0x9D4EDD, 0x4CC9F0, pulse);
 
-        // 1. Plynne ciemne tlo (bez pionowego przedzialu!)
-        ctx.fillGradient(0, 0, this.width, this.height, 0xFF060711, 0xFF120B26);
-        ctx.fillGradient(0, 0, this.width, this.height / 3, 0x287B2CBF, 0x00000000);
-        ctx.fillGradient(0, (this.height * 2) / 3, this.width, this.height, 0x00000000, 0x284361EE);
+        // Wspolne animowane tlo
+        KubolBackgroundRenderer.render(ctx, this.width, this.height, mouseX, mouseY);
 
-        // 2. Czasteczki z poswiata i paralaksa od myszki
-        float parX = (mouseX - this.width / 2f) * 0.025f;
-        float parY = (mouseY - this.height / 2f) * 0.025f;
-
-        for (int i = 0; i < PARTICLE_COUNT; i++) {
-            py[i] -= ps[i] * dt * 24f;
-            if (py[i] < -8) {
-                py[i] = this.height + 8;
-                px[i] = (px[i] + 97) % Math.max(1, this.width);
-            }
-            int x = (int) (px[i] - parX * ps[i]);
-            int y = (int) (py[i] - parY * ps[i]);
-            int size = ps[i] > 0.85f ? 3 : 2;
-            int rgb = pCol[i] & 0x00FFFFFF;
-
-            // Delikatna poswiata dookola kropki
-            ctx.fill(x - 1, y - 1, x + size + 1, y + size + 1, withAlpha(rgb, 0.22f));
-            ctx.fill(x, y, x + size, y + size, withAlpha(rgb, 0.88f));
-        }
-
-        // 3. Logo + pulsujacy pasek neonowy
+        // Logo + pulsujacy pasek neonowy
         int logoSlide = (int) ((1f - ease) * -14);
         ctx.pose().pushMatrix();
         ctx.pose().translate(28f, 30f + logoSlide);
         ctx.pose().scale(2.5f, 2.5f);
-        ctx.drawString(this.font, "§d§lKUBOL§b§lARCHIA", 0, 0, withAlpha(0xFFFFFF, ease), true);
+        ctx.drawString(this.font, "§d§lKUBOL§b§lARCHIA", 0, 0, KubolBackgroundRenderer.withAlpha(0xFFFFFF, ease), true);
         ctx.pose().popMatrix();
 
-        // Neonowa linia pod logo
         int lineY = 58 + logoSlide;
-        ctx.fill(28, lineY, 224, lineY + 2, withAlpha(neonCycle, 0.9f * ease));
-        ctx.fill(28, lineY + 2, 160, lineY + 3, withAlpha(0x4CC9F0, 0.35f * ease));
+        ctx.fill(28, lineY, 224, lineY + 2, KubolBackgroundRenderer.withAlpha(neonCycle, 0.9f * ease));
+        ctx.fill(28, lineY + 2, 160, lineY + 3, KubolBackgroundRenderer.withAlpha(0x4CC9F0, 0.35f * ease));
 
-        // 4. Klikalna pigulka z IP serwera
+        // Klikalna pigulka z IP serwera
         long win = GLFW.glfwGetCurrentContext();
         boolean lmbDown = win != 0L && GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
         boolean lmbClicked = lmbDown && !lmbWasDown;
@@ -221,12 +172,11 @@ public class KubolMainMenuScreen extends Screen {
         int pillH = 16;
         boolean hoverIp = mouseX >= pillX && mouseX <= pillX + pillW && mouseY >= pillY && mouseY <= pillY + pillH;
 
-        ctx.fill(pillX, pillY, pillX + pillW, pillY + pillH, withAlpha(hoverIp ? 0x22203A : 0x131322, 0.82f * ease));
-        ctx.fill(pillX, pillY, pillX + pillW, pillY + 1, withAlpha(copied ? 0x06D6A0 : (hoverIp ? 0x4CC9F0 : 0x3A3658), ease));
-        ctx.fill(pillX, pillY + pillH - 1, pillX + pillW, pillY + pillH, withAlpha(copied ? 0x06D6A0 : (hoverIp ? 0x9D4EDD : 0x3A3658), ease));
-        // Pulsujaca zielona kropka statusu
-        ctx.fill(pillX + 5, pillY + 6, pillX + 9, pillY + 10, withAlpha(0x06D6A0, (0.55f + 0.45f * pulse) * ease));
-        ctx.drawString(this.font, ipText, pillX + 13, pillY + 4, withAlpha(0xFFFFFF, ease), false);
+        ctx.fill(pillX, pillY, pillX + pillW, pillY + pillH, KubolBackgroundRenderer.withAlpha(hoverIp ? 0x22203A : 0x131322, 0.82f * ease));
+        ctx.fill(pillX, pillY, pillX + pillW, pillY + 1, KubolBackgroundRenderer.withAlpha(copied ? 0x06D6A0 : (hoverIp ? 0x4CC9F0 : 0x3A3658), ease));
+        ctx.fill(pillX, pillY + pillH - 1, pillX + pillW, pillY + pillH, KubolBackgroundRenderer.withAlpha(copied ? 0x06D6A0 : (hoverIp ? 0x9D4EDD : 0x3A3658), ease));
+        ctx.fill(pillX + 5, pillY + 6, pillX + 9, pillY + 10, KubolBackgroundRenderer.withAlpha(0x06D6A0, (0.55f + 0.45f * pulse) * ease));
+        ctx.drawString(this.font, ipText, pillX + 13, pillY + 4, KubolBackgroundRenderer.withAlpha(0xFFFFFF, ease), false);
 
         if (lmbClicked && hoverIp && this.minecraft != null) {
             this.minecraft.keyboardHandler.setClipboard("KubolArchia.aternos.me");
@@ -234,20 +184,20 @@ public class KubolMainMenuScreen extends Screen {
             playClick();
         }
 
-        // 5. Prawa gorna karta info (zeby nie bylo pusto po prawej)
+        // Prawa gorna karta info
         int cardW = 148;
         int cardH = 50;
         int cardX = this.width - cardW - 28;
         int cardY = 30 + logoSlide;
         String nick = (this.minecraft != null && this.minecraft.getUser() != null) ? this.minecraft.getUser().getName() : "Gracz";
 
-        ctx.fill(cardX, cardY, cardX + cardW, cardY + cardH, withAlpha(0x111220, 0.78f * ease));
-        ctx.fill(cardX, cardY, cardX + cardW, cardY + 2, withAlpha(neonCycle, 0.85f * ease));
-        ctx.drawString(this.font, "§d§lKUBOL CLIENT", cardX + 8, cardY + 8, withAlpha(0xFFFFFF, ease), false);
-        ctx.drawString(this.font, "§7Gracz: §f" + nick, cardX + 8, cardY + 21, withAlpha(0xFFFFFF, ease), false);
-        ctx.drawString(this.font, "§7Menu w grze: §bR-SHIFT", cardX + 8, cardY + 34, withAlpha(0xFFFFFF, ease), false);
+        ctx.fill(cardX, cardY, cardX + cardW, cardY + cardH, KubolBackgroundRenderer.withAlpha(0x111220, 0.78f * ease));
+        ctx.fill(cardX, cardY, cardX + cardW, cardY + 2, KubolBackgroundRenderer.withAlpha(neonCycle, 0.85f * ease));
+        ctx.drawString(this.font, "§d§lKUBOL CLIENT", cardX + 8, cardY + 8, KubolBackgroundRenderer.withAlpha(0xFFFFFF, ease), false);
+        ctx.drawString(this.font, "§7Gracz: §f" + nick, cardX + 8, cardY + 21, KubolBackgroundRenderer.withAlpha(0xFFFFFF, ease), false);
+        ctx.drawString(this.font, "§7Panel: §b" + ConfigManager.getKeyName(ConfigManager.getInt("menuKey", GLFW.GLFW_KEY_RIGHT_SHIFT)), cardX + 8, cardY + 34, KubolBackgroundRenderer.withAlpha(0xFFFFFF, ease), false);
 
-        // 6. Customowe przyciski dark-glass
+        // Customowe przyciski dark-glass
         int btnSlide = (int) ((1f - ease) * 16);
         Runnable pendingAction = null;
 
@@ -260,34 +210,30 @@ public class KubolMainMenuScreen extends Screen {
 
             int accent = b.hero ? neonCycle : b.accentRgb;
 
-            // Tlo przycisku
             if (b.hero) {
-                int topC = lerpColor(0x23113C, 0x34195C, b.hover);
-                int botC = lerpColor(0x111E3A, 0x18345E, b.hover);
-                ctx.fillGradient(bx, by, bx + b.w, by + b.h, withAlpha(topC, 0.92f * ease), withAlpha(botC, 0.92f * ease));
+                int topC = KubolBackgroundRenderer.lerpColor(0x23113C, 0x34195C, b.hover);
+                int botC = KubolBackgroundRenderer.lerpColor(0x111E3A, 0x18345E, b.hover);
+                ctx.fillGradient(bx, by, bx + b.w, by + b.h, KubolBackgroundRenderer.withAlpha(topC, 0.92f * ease), KubolBackgroundRenderer.withAlpha(botC, 0.92f * ease));
             } else {
-                int bg = lerpColor(0x131422, 0x1E2036, b.hover);
-                ctx.fill(bx, by, bx + b.w, by + b.h, withAlpha(bg, (0.82f + 0.12f * b.hover) * ease));
+                int bg = KubolBackgroundRenderer.lerpColor(0x131422, 0x1E2036, b.hover);
+                ctx.fill(bx, by, bx + b.w, by + b.h, KubolBackgroundRenderer.withAlpha(bg, (0.82f + 0.12f * b.hover) * ease));
             }
 
-            // Ramka 1px
-            int borderRgb = b.hero ? neonCycle : lerpColor(0x2E3148, accent, b.hover);
+            int borderRgb = b.hero ? neonCycle : KubolBackgroundRenderer.lerpColor(0x2E3148, accent, b.hover);
             float borderA = (b.hero ? 0.95f : (0.65f + 0.35f * b.hover)) * ease;
-            ctx.fill(bx, by, bx + b.w, by + 1, withAlpha(borderRgb, borderA));
-            ctx.fill(bx, by + b.h - 1, bx + b.w, by + b.h, withAlpha(borderRgb, borderA));
-            ctx.fill(bx, by, bx + 1, by + b.h, withAlpha(borderRgb, borderA));
-            ctx.fill(bx + b.w - 1, by, bx + b.w, by + b.h, withAlpha(borderRgb, borderA));
+            ctx.fill(bx, by, bx + b.w, by + 1, KubolBackgroundRenderer.withAlpha(borderRgb, borderA));
+            ctx.fill(bx, by + b.h - 1, bx + b.w, by + b.h, KubolBackgroundRenderer.withAlpha(borderRgb, borderA));
+            ctx.fill(bx, by, bx + 1, by + b.h, KubolBackgroundRenderer.withAlpha(borderRgb, borderA));
+            ctx.fill(bx + b.w - 1, by, bx + b.w, by + b.h, KubolBackgroundRenderer.withAlpha(borderRgb, borderA));
 
-            // Swiecacy pasek akcentu po lewej
             int barW = b.hero ? 3 : (int) (2 + b.hover * 2);
-            ctx.fill(bx, by, bx + barW, by + b.h, withAlpha(accent, (b.hero ? 1f : 0.4f + 0.6f * b.hover) * ease));
+            ctx.fill(bx, by, bx + barW, by + b.h, KubolBackgroundRenderer.withAlpha(accent, (b.hero ? 1f : 0.4f + 0.6f * b.hover) * ease));
 
-            // Tekst
             int textColor = b.hero
                     ? 0xFFFFFF
-                    : lerpColor(0xD8DCEB, b.accentRgb == 0xFF4D6D ? 0xFF6B81 : 0xFFFFFF, b.hover);
+                    : KubolBackgroundRenderer.lerpColor(0xD8DCEB, b.accentRgb == 0xFF4D6D ? 0xFF6B81 : 0xFFFFFF, b.hover);
             int textY = by + (b.h - 8) / 2;
-            ctx.drawCenteredString(this.font, b.hero ? "§l" + b.label : b.label, bx + b.w / 2, textY, withAlpha(textColor, ease));
+            ctx.drawCenteredString(this.font, b.hero ? "§l" + b.label : b.label, bx + b.w / 2, textY, KubolBackgroundRenderer.withAlpha(textColor, ease));
 
             if (lmbClicked && hovered && pendingAction == null) {
                 playClick();
@@ -295,11 +241,11 @@ public class KubolMainMenuScreen extends Screen {
             }
         }
 
-        // 7. Stopka
+        // Stopka
         String leftFoot = "KubolArchia Client  •  Fabric";
         String rightFoot = "Minecraft 1.21.11  |  by Kubol1627";
-        ctx.drawString(this.font, leftFoot, 10, this.height - 14, withAlpha(0x94A3B8, 0.7f * ease), false);
-        ctx.drawString(this.font, rightFoot, this.width - this.font.width(rightFoot) - 10, this.height - 14, withAlpha(0x94A3B8, 0.7f * ease), false);
+        ctx.drawString(this.font, leftFoot, 10, this.height - 14, KubolBackgroundRenderer.withAlpha(0x94A3B8, 0.7f * ease), false);
+        ctx.drawString(this.font, rightFoot, this.width - this.font.width(rightFoot) - 10, this.height - 14, KubolBackgroundRenderer.withAlpha(0x94A3B8, 0.7f * ease), false);
 
         if (pendingAction != null) {
             pendingAction.run();
