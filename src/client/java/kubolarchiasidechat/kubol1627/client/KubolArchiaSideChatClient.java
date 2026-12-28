@@ -73,6 +73,9 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
             }
         });
 
+        // Remastered UI: animacje pauzy, opcji + nowy uklad Multiplayer
+        KubolRemasteredUI.register();
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             long window = GLFW.glfwGetCurrentContext();
             if (window == 0L) return;
