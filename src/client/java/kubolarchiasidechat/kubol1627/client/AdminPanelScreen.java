@@ -18,6 +18,8 @@ import java.util.Arrays;
 import java.util.List;
 
 public class AdminPanelScreen extends Screen {
+    private static final int[] SCALE_STEPS = {100, 85, 75, 65, 55};
+
     private static class MhItem {
         final String label;
         final String bindId;
@@ -64,6 +66,7 @@ public class AdminPanelScreen extends Screen {
     private int ctxX = 0, ctxY = 0;
 
     private EditBox inputBox;
+    private int scaleBtnX, scaleBtnY, scaleBtnW, scaleBtnH;
 
     public AdminPanelScreen() {
         this(null);
@@ -72,6 +75,33 @@ public class AdminPanelScreen extends Screen {
     public AdminPanelScreen(Screen parent) {
         super(Component.literal("KUBOLARCHIA MEGAHACK"));
         this.parent = parent;
+    }
+
+    private int getPanelScalePercent() {
+        int val = ConfigManager.getInt("panelScale", 75);
+        return Math.max(50, Math.min(120, val));
+    }
+
+    private float getPanelScale() {
+        return getPanelScalePercent() / 100.0f;
+    }
+
+    private void cyclePanelScale(boolean reverse) {
+        int cur = getPanelScalePercent();
+        int idx = 0;
+        int bestDiff = Integer.MAX_VALUE;
+        for (int i = 0; i < SCALE_STEPS.length; i++) {
+            int diff = Math.abs(SCALE_STEPS[i] - cur);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                idx = i;
+            }
+        }
+        int nextIdx = reverse
+                ? (idx - 1 + SCALE_STEPS.length) % SCALE_STEPS.length
+                : (idx + 1) % SCALE_STEPS.length;
+        ConfigManager.setInt("panelScale", SCALE_STEPS[nextIdx]);
+        buildWindows(true);
     }
 
     private boolean isInWorld() {
@@ -91,8 +121,14 @@ public class AdminPanelScreen extends Screen {
         boolean inWorld = isInWorld();
         boolean isAdmin = hasAdminAccess();
 
-        int barW = Math.min(390, this.width - 20);
-        this.inputBox = new EditBox(this.font, (this.width - barW) / 2, this.height - 24, barW, 16, Component.literal("Input"));
+        this.scaleBtnW = 68;
+        this.scaleBtnH = 16;
+        int totalW = Math.min(460, this.width - 16);
+        int barW = Math.max(120, totalW - this.scaleBtnW - 6);
+        int startBarX = (this.width - totalW) / 2;
+        int barY = this.height - 22;
+
+        this.inputBox = new EditBox(this.font, startBarX, barY, barW, 16, Component.literal("Input"));
         this.inputBox.setMaxLength(160);
         this.inputBox.setHint(Component.literal(
                 !inWorld
@@ -102,6 +138,9 @@ public class AdminPanelScreen extends Screen {
                         : "Input: filtr / API_KEY;VIDEO_ID  |  PPM na opcji = Add Keybind!")
         ));
         this.addRenderableWidget(this.inputBox);
+
+        this.scaleBtnX = startBarX + barW + 6;
+        this.scaleBtnY = barY;
 
         buildWindows(true);
     }
@@ -119,9 +158,12 @@ public class AdminPanelScreen extends Screen {
 
         Minecraft mc = Minecraft.getInstance();
         boolean inWorld = isInWorld();
+        float scale = getPanelScale();
+        int vWidth = Math.max(120, (int) (this.width / scale));
+
         int winW = 110;
         int gap = 5;
-        int cols = Math.max(1, (this.width - 12) / (winW + gap));
+        int cols = Math.max(1, (vWidth - 12) / (winW + gap));
         int startX = 8;
 
         // 1. HUD MODS
@@ -293,6 +335,7 @@ public class AdminPanelScreen extends Screen {
         String keyLabel = waitingForMenuKey ? "PRESS KEY..." : ConfigManager.getKeyName(ConfigManager.getInt("menuKey", GLFW.GLFW_KEY_RIGHT_SHIFT));
 
         MhWindow wVis = new MhWindow("Client Pro", 0, 0, winW);
+        wVis.items.add(new MhItem("Panel Scale: " + getPanelScalePercent() + "%", null, null, () -> cyclePanelScale(false)));
         wVis.items.add(new MhItem("Key: " + keyLabel, null, null, () -> {
             waitingForMenuKey = true;
             waitingForBindId = null;
@@ -536,19 +579,38 @@ public class AdminPanelScreen extends Screen {
         boolean rmbClicked = rmbDown && !rmbWasDown;
         rmbWasDown = rmbDown;
 
-        if (draggingWin != null) {
-            draggingWin.x = Math.max(2, Math.min(this.width - draggingWin.w - 2, mouseX - dragOffX));
-            draggingWin.y = Math.max(2, Math.min(this.height - 40, mouseY - dragOffY));
+        boolean hoverScaleBtn = mouseX >= scaleBtnX && mouseX <= scaleBtnX + scaleBtnW
+                && mouseY >= scaleBtnY && mouseY <= scaleBtnY + scaleBtnH;
+        boolean overBottomBar = mouseY >= this.height - 26;
+
+        Runnable pendingAction = null;
+        if (hoverScaleBtn && (lmbClicked || rmbClicked)) {
+            playClick();
+            boolean rev = rmbClicked;
+            pendingAction = () -> cyclePanelScale(rev);
         }
 
-        boolean popupHandled = false;
-        if (ctxBindId != null && lmbClicked) {
+        float scale = getPanelScale();
+        int vWidth = Math.max(120, (int) (this.width / scale));
+        int vHeight = Math.max(100, (int) (this.height / scale));
+        int vMouseX = (int) (mouseX / scale);
+        int vMouseY = (int) (mouseY / scale);
+
+        if (draggingWin != null) {
+            draggingWin.x = Math.max(2, Math.min(vWidth - draggingWin.w - 2, vMouseX - dragOffX));
+            draggingWin.y = Math.max(2, Math.min(vHeight - 36, vMouseY - dragOffY));
+        }
+
+        boolean blockWinClick = overBottomBar || hoverScaleBtn;
+        boolean popupHandled = blockWinClick;
+
+        if (!blockWinClick && ctxBindId != null && lmbClicked) {
             int popW = 86;
             boolean hasBind = ConfigManager.getKeybind(ctxBindId) > 0;
             int popH = hasBind ? 30 : 16;
 
-            boolean inAdd = mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY && mouseY < ctxY + 15;
-            boolean inRem = hasBind && mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY + 15 && mouseY <= ctxY + popH;
+            boolean inAdd = vMouseX >= ctxX && vMouseX <= ctxX + popW && vMouseY >= ctxY && vMouseY < ctxY + 15;
+            boolean inRem = hasBind && vMouseX >= ctxX && vMouseX <= ctxX + popW && vMouseY >= ctxY + 15 && vMouseY <= ctxY + popH;
 
             if (inAdd) {
                 waitingForBindId = ctxBindId;
@@ -568,16 +630,18 @@ public class AdminPanelScreen extends Screen {
             }
         }
 
+        ctx.pose().pushMatrix();
+        ctx.pose().scale(scale, scale);
+
         int headerH = 15;
         int rowH = 12;
-        Runnable pendingAction = null;
 
         for (MhWindow w : new ArrayList<>(windows)) {
             int wx = w.x;
             int wy = w.y + slideY;
 
-            boolean hHead = mouseX >= wx && mouseX <= wx + w.w && mouseY >= wy && mouseY <= wy + headerH;
-            boolean hCollapse = mouseX >= wx && mouseX <= wx + 15 && mouseY >= wy && mouseY <= wy + headerH;
+            boolean hHead = !blockWinClick && vMouseX >= wx && vMouseX <= wx + w.w && vMouseY >= wy && vMouseY <= wy + headerH;
+            boolean hCollapse = !blockWinClick && vMouseX >= wx && vMouseX <= wx + 15 && vMouseY >= wy && vMouseY <= wy + headerH;
 
             ctx.fill(wx, wy, wx + w.w, wy + headerH, withAlpha(accent, 0.94f * ease));
             ctx.drawString(this.font, w.collapsed ? "+" : "-", wx + 5, wy + 4, withAlpha(0xFFFFFF, ease), false);
@@ -588,8 +652,8 @@ public class AdminPanelScreen extends Screen {
                 playClick();
             } else if (!popupHandled && lmbClicked && hHead) {
                 draggingWin = w;
-                dragOffX = mouseX - w.x;
-                dragOffY = mouseY - w.y;
+                dragOffX = vMouseX - w.x;
+                dragOffY = vMouseY - w.y;
             }
 
             if (w.collapsed) continue;
@@ -600,7 +664,7 @@ public class AdminPanelScreen extends Screen {
 
             int ry = wy + headerH + 2;
             for (MhItem item : w.items) {
-                boolean hRow = mouseX >= wx && mouseX <= wx + w.w && mouseY >= ry && mouseY < ry + rowH;
+                boolean hRow = !blockWinClick && vMouseX >= wx && vMouseX <= wx + w.w && vMouseY >= ry && vMouseY < ry + rowH;
                 boolean isOn = Boolean.TRUE.equals(item.state);
 
                 if (hRow) {
@@ -630,11 +694,11 @@ public class AdminPanelScreen extends Screen {
                 if (!popupHandled && lmbClicked && hRow && pendingAction == null) {
                     playClick();
                     pendingAction = item.action;
-                } else if (rmbClicked && hRow && item.bindId != null) {
+                } else if (!blockWinClick && rmbClicked && hRow && item.bindId != null) {
                     ctxBindId = item.bindId;
                     ctxLabel = item.label;
-                    ctxX = Math.min(this.width - 90, mouseX);
-                    ctxY = Math.min(this.height - 55, mouseY);
+                    ctxX = Math.min(vWidth - 90, vMouseX);
+                    ctxY = Math.min(vHeight - 55, vMouseY);
                     playClick();
                 }
                 ry += rowH;
@@ -649,16 +713,25 @@ public class AdminPanelScreen extends Screen {
             ctx.fill(ctxX - 1, ctxY - 1, ctxX + popW + 1, ctxY + popH + 1, withAlpha(accent, 0.95f));
             ctx.fill(ctxX, ctxY, ctxX + popW, ctxY + popH, 0xF212121A);
 
-            boolean hAdd = mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY && mouseY < ctxY + 15;
+            boolean hAdd = vMouseX >= ctxX && vMouseX <= ctxX + popW && vMouseY >= ctxY && vMouseY < ctxY + 15;
             ctx.fill(ctxX, ctxY, ctxX + popW, ctxY + 15, hAdd ? withAlpha(accent, 0.35f) : 0x00000000);
             ctx.drawString(this.font, hasBind ? "Change Keybind" : "Add Keybind", ctxX + 5, ctxY + 4, 0xFFFFFFFF, false);
 
             if (hasBind) {
-                boolean hRem = mouseX >= ctxX && mouseX <= ctxX + popW && mouseY >= ctxY + 15 && mouseY <= ctxY + popH;
+                boolean hRem = vMouseX >= ctxX && vMouseX <= ctxX + popW && vMouseY >= ctxY + 15 && vMouseY <= ctxY + popH;
                 ctx.fill(ctxX, ctxY + 15, ctxX + popW, ctxY + popH, hRem ? 0x66FF4D6D : 0x00000000);
                 ctx.drawString(this.font, "Remove Keybind", ctxX + 5, ctxY + 19, 0xFFFF6B81, false);
             }
         }
+
+        ctx.pose().popMatrix();
+
+        // Szybki przycisk zmiany skali panelu obok paska Input
+        KubolUiRenderer.drawButton(
+                ctx, this.font, scaleBtnX, scaleBtnY, scaleBtnW, scaleBtnH,
+                Component.literal("§7Scale: §f" + getPanelScalePercent() + "%"),
+                hoverScaleBtn ? 1f : 0f, true, accent, false, ease
+        );
 
         if (pendingAction != null) {
             pendingAction.run();
