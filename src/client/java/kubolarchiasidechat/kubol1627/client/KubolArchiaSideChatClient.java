@@ -7,10 +7,13 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -32,11 +35,18 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register((guiGraphics, deltaTracker) -> SideChatHud.render(guiGraphics));
 
-        // Custom Main Menu + Streamer Mode (cenzura hasla w /login i /register)
+        // Custom Main Menu + przycisk Kubol Panel w Opcjach + Streamer Mode
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof TitleScreen) {
                 client.setScreen(new KubolMainMenuScreen());
                 return;
+            }
+
+            if (screen instanceof OptionsScreen) {
+                Screens.getButtons(screen).add(Button.builder(
+                        Component.literal("§d§lKubol Panel"),
+                        btn -> client.setScreen(new AdminPanelScreen(screen))
+                ).bounds(8, 6, 98, 20).build());
             }
 
             if (screen instanceof ChatScreen) {
@@ -71,12 +81,14 @@ public class KubolArchiaSideChatClient implements ClientModInitializer {
             boolean menuPressed = GLFW.glfwGetKey(window, menuKey) == GLFW.GLFW_PRESS;
             if (menuPressed && !menuKeyDown) {
                 if (client.player != null && client.screen == null) {
-                    client.setScreen(new AdminPanelScreen());
+                    client.setScreen(new AdminPanelScreen(null));
+                } else if (client.screen instanceof KubolMainMenuScreen || client.screen instanceof OptionsScreen) {
+                    client.setScreen(new AdminPanelScreen(client.screen));
                 }
             }
             menuKeyDown = menuPressed;
 
-            // Obsluga makr / keybindow
+            // Obsluga makr / keybindow (tylko w grze)
             if (client.player != null && client.screen == null) {
                 JsonObject kbs = ConfigManager.getKeybinds();
                 for (Map.Entry<String, JsonElement> entry : kbs.entrySet()) {
